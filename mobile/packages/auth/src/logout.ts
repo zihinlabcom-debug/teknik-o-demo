@@ -1,0 +1,4 @@
+export async function logoutSecurely(client:{auth:{stopAutoRefresh():void;signOut(options:{scope:'local'}):Promise<{error:unknown}>;admin:{signOut(token:string,scope:'local'):Promise<{error:unknown}>}}},storage:{getItem(key:string):Promise<string|null>;removeItem(key:string):Promise<void>},key:string){
+ client.auth.stopAutoRefresh();let token:string|null=null;try{const value=await storage.getItem(key);if(value){const parsed=JSON.parse(value);if(typeof parsed.access_token==='string')token=parsed.access_token}}finally{await storage.removeItem(key)}
+ try{const local=await client.auth.signOut({scope:'local'});if(local.error)throw Error('local_logout_unverified');if(token){const remote=await client.auth.admin.signOut(token,'local');if(remote.error)throw Error('remote_logout_unverified')}}finally{await storage.removeItem(key)}
+}
