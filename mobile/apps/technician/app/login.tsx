@@ -1,1 +1,1 @@
-export { Login as default } from '@hizmetpey/ui';
+export { LoginScreen as default } from '../src/screens';

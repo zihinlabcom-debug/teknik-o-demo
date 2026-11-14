@@ -1,1 +1,1 @@
-export { Home as default } from '@hizmetpey/ui';
+export { HomeScreen as default } from '../../src/screens';

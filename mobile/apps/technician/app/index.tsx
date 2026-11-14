@@ -1,1 +1,1 @@
-export { Welcome as default } from '@hizmetpey/ui';
+export { WelcomeScreen as default } from '../src/screens';
