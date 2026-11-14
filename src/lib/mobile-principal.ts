@@ -25,7 +25,6 @@ export interface IdentityProvider {
         is_test: boolean;
     } | null>;
     ready(token: string): Promise<boolean>;
-    sessionActive(token: string): Promise<boolean>;
 }
 export async function verifyMobile(request: Request, role: MobileRole, provider: IdentityProvider): Promise<MobileAccount> {
     const header = request.headers.get('authorization') ?? '';
@@ -35,12 +34,10 @@ export async function verifyMobile(request: Request, role: MobileRole, provider:
     if (!user?.email || !user.email_confirmed_at)
         throw new MobileError(401, 'invalid_session');
     const account = await provider.account(user.id);
-    if (!account || account.id !== user.id || account.role !== role || !account.is_active || !account.is_test)
+    if (!account || account.id !== user.id || account.role !== role || account.is_active !== true || account.is_test !== true)
         throw new MobileError(403, 'account_unavailable');
     if (!await provider.ready(token))
         throw new MobileError(403, 'account_incomplete');
-    if (!await provider.sessionActive(token))
-        throw new MobileError(401, 'session_revoked');
     const actor: MobileAccount = Object.freeze({ id: account.id, role, is_active: true, is_test: true });
     verified.add(actor);
     return actor;

@@ -77,6 +77,7 @@ export function createFixture(output,role='customer'){
   // Git checkouts may use LF or CRLF; hash the same canonical source on both.
   const baseline=fs.readFileSync(path.join(assets,entry.file),'utf8').replace(/\r\n/g,'\n');
   if(entry.source!==panel.source||createHash('sha256').update(baseline).digest('hex')!==entry.sha256)throw Error('Baseline fixture integrity mismatch');
+  put('lib/current/src/lib/mobile-principal.ts',fs.readFileSync(path.join(root,'src/lib/mobile-principal.ts'),'utf8'));
   put(`lib/current/${panel.source}`,current);put(`lib/baseline/${panel.source}`,baseline);
   for(const variant of ['current','baseline'])for(const file of ['account-role.ts','admin-session.ts','account-cookie-options.ts','operation-guard.ts','operation-error.ts'])
     if(fs.existsSync(path.join(root,panel.lib,file)))put(`lib/${variant}/${panel.lib}/${file}`,fs.readFileSync(path.join(root,panel.lib,file),'utf8'));

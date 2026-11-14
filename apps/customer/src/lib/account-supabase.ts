@@ -1,3 +1,4 @@
+import {mobileAccount} from '../../../../src/lib/mobile-principal';
 import {createClient} from '@supabase/supabase-js';
 import {createServerClient} from '@supabase/ssr';
 import {cookies} from 'next/headers';
@@ -59,5 +60,5 @@ const readCurrentAccount=cache(async function readCurrentAccount(){
 });
 
 export async function currentAccount(){
-  return readCurrentAccount();
+  return mobileAccount()??readCurrentAccount();
 }

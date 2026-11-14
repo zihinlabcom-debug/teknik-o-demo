@@ -160,16 +160,18 @@ export async function createTechnicianAppointment(jobId:string,startsAt:unknown)
 
   return {id:data};
 }
-export async function technicianOffers(){
+export async function technicianOffers(limit?:50){
   const account=await requireRole('technician');
   const db=adminSupabase();
 
-  const {data:cands,error}=await db
+  let candidateQuery=db
     .from('service_dispatch_candidates')
     .select('dispatch_id,offered_at')
     .eq('technician_id',account.id)
     .eq('status','offered')
     .order('offered_at',{ascending:false});
+  if(limit===50)candidateQuery=candidateQuery.limit(50);
+  const {data:cands,error}=await candidateQuery;
 
   if(error)failDb(error,'Yeni işler');
 
@@ -249,16 +251,18 @@ function istanbulToday(){
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-export async function technicianActiveJobs(){
+export async function technicianActiveJobs(limit?:50){
   const account=await requireRole('technician');
   const db=adminSupabase();
 
-  const {data,error}=await db
+  let jobsQuery=db
     .from('service_jobs')
     .select('id,service_request_id,status,accepted_quote_id,assigned_at,started_at')
     .eq('technician_id',account.id)
     .in('status',['assigned','in_progress'])
     .order('assigned_at',{ascending:false});
+  if(limit===50)jobsQuery=jobsQuery.limit(50);
+  const {data,error}=await jobsQuery;
 
   if(error)failDb(error,'Aktif işler');
 

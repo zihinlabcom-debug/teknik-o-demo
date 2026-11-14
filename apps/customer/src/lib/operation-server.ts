@@ -194,9 +194,11 @@ function customerOperationStatus(
   return {code:'request_open' as const,label:requestStatus};
 }
 
-export async function customerRequestList(){
+export async function customerRequestList(limit?:50){
   const account=await requireRole('customer'); const db=adminSupabase();
-  const {data:requests,error}=await db.from('service_requests').select('id,status,created_at,category_id,finance_gate_required').eq('customer_id',account.id).order('created_at',{ascending:false});
+  let query=db.from('service_requests').select('id,status,created_at,category_id,finance_gate_required').eq('customer_id',account.id).order('created_at',{ascending:false});
+  if(limit===50)query=query.limit(50);
+  const {data:requests,error}=await query;
   if(error)failDb(error,'Talep listesi');
   const ids=(requests??[]).map(r=>r.id), categoryIds=[...new Set((requests??[]).map(r=>r.category_id).filter(Boolean))];
   const [{data:quotes},{data:cats},{data:jobs},{data:cycles},{data:payments,error:paymentError},{data:manualEvents,error:manualEventError}]=await Promise.all([
