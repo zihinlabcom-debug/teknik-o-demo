@@ -31,6 +31,8 @@ export async function createCustomerServiceRequest(input:{
   conversationToken:string;
   requestedServiceMode?:RequestedServiceMode;
   requestedServiceDate?:string|null;
+  expectedAddressId?:string;
+  selectedAddressId?:string;
 }){
   const account=await requireRole('customer'); const db=adminSupabase();
   const token=input.conversationToken.trim();
@@ -80,8 +82,11 @@ export async function createCustomerServiceRequest(input:{
     .is('profile_archived_at',null).order('is_default',{ascending:false})
     .order('created_at',{ascending:true}).limit(3);
   if(addressError)failDb(addressError,'Adres kontrolü');
-  const defaultAddress=(addresses??[]).find(a=>a.is_default)??((addresses??[]).length===1?addresses![0]:null);
-  if(!defaultAddress)throw new OperationError('address_required',409,'Hizmet talebi için kayıtlı bir varsayılan adres gerekli.');
+  if(input.selectedAddressId!==undefined)requireId(input.selectedAddressId);
+  const defaultAddress=input.selectedAddressId!==undefined?(addresses??[]).find(a=>a.id===input.selectedAddressId):
+    (addresses??[]).find(a=>a.is_default)??((addresses??[]).length===1?addresses![0]:null);
+  if(!defaultAddress){if(input.selectedAddressId!==undefined)throw new OperationError('address_changed',409,'Seçilen hizmet adresi değişti. Güncel adresi yeniden seçin.');throw new OperationError('address_required',409,'Hizmet talebi için kayıtlı bir varsayılan adres gerekli.');}
+  if(input.expectedAddressId!==undefined&&defaultAddress.id!==input.expectedAddressId)throw new OperationError('address_changed',409,'Hizmet adresi değişti. Güncel adresi yeniden onaylayın.');
 
   const args={
     p_customer_id:account.id,p_category_code:categoryCode,p_address_id:defaultAddress.id,
@@ -194,10 +199,17 @@ function customerOperationStatus(
   return {code:'request_open' as const,label:requestStatus};
 }
 
-export async function customerRequestList(limit?:50){
+export async function customerRequestList(limit?:26|50,before?:{id:string;createdAt:string}){
   const account=await requireRole('customer'); const db=adminSupabase();
   let query=db.from('service_requests').select('id,status,created_at,category_id,finance_gate_required').eq('customer_id',account.id).order('created_at',{ascending:false});
-  if(limit===50)query=query.limit(50);
+  if(before!==undefined){
+    if(limit!==26||!before||typeof before.id!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(before.id)||typeof before.createdAt!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(before.createdAt)||!Number.isFinite(Date.parse(before.createdAt))||new Date(before.createdAt).toISOString().slice(0,19)!==before.createdAt.slice(0,19))throw new OperationError('invalid_history_cursor',400,'Geçmiş sayfası geçerli değil.');
+    query=query.or(`created_at.lt.${before.createdAt},and(created_at.eq.${before.createdAt},id.lt.${before.id})`);
+  }
+  // Existing web callers retain the previous default/50-row query. Only the
+  // explicit mobile page mode adds a deterministic tie-breaker and26-row probe.
+  if(limit===26)query=query.order('id',{ascending:false}).limit(26);
+  else if(limit===50)query=query.limit(50);
   const {data:requests,error}=await query;
   if(error)failDb(error,'Talep listesi');
   const ids=(requests??[]).map(r=>r.id), categoryIds=[...new Set((requests??[]).map(r=>r.category_id).filter(Boolean))];

@@ -86,9 +86,9 @@ export async function addTechnicianCategory(categoryId:unknown,currentPassword:u
   return {ok:true,status:data};
 }
 
-export async function uploadTechnicianAvatar(file:File,currentPassword:unknown){
+export async function uploadTechnicianAvatar(file:File,currentPassword:unknown,verifyPassword:typeof verifyCurrentPassword=verifyCurrentPassword,signal?:AbortSignal){
   const account=await technicianAccount();
-  if(!await verifyCurrentPassword(account.id,currentPassword))
+  if(!await verifyPassword(account.id,currentPassword))
     throw new OperationError('invalid_password',403,'Mevcut şifre hatalı.');
   const bytes=new Uint8Array(await file.arrayBuffer());
   const contentType=avatarFormat(bytes,file.type);
@@ -98,6 +98,7 @@ export async function uploadTechnicianAvatar(file:File,currentPassword:unknown){
   const {data:existing,error:existingError}=await db.from('technician_profiles')
     .select('avatar_path').eq('user_id',account.id).single();
   if(existingError)throw new OperationError('profile_unavailable',503,'Profil bilgileri yüklenemedi.');
+  if(signal?.aborted)throw new OperationError('request_cancelled',503,'İstek iptal edildi.');
   const {error:uploadError}=await db.storage.from(avatarBucket).upload(path,bytes,{contentType,upsert:true,cacheControl:'3600'});
   if(uploadError)throw new OperationError('avatar_upload_failed',503,'Profil görseli yüklenemedi.');
   const {error:updateError}=await db.from('technician_profiles').update({avatar_path:path,updated_at:new Date().toISOString()}).eq('user_id',account.id);

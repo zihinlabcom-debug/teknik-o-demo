@@ -85,7 +85,7 @@ export async function updateCustomerProfile(input:unknown){
   return {ok:true};
 }
 
-export async function uploadCustomerAvatar(file:File){
+export async function uploadCustomerAvatar(file:File,signal?:AbortSignal){
   const account=await customerAccount();
   const bytes=new Uint8Array(await file.arrayBuffer());
   const contentType=avatarFormat(bytes,file.type);
@@ -95,6 +95,7 @@ export async function uploadCustomerAvatar(file:File){
   const {data:existing,error:existingError}=await db.from('customer_profiles')
     .select('avatar_path').eq('user_id',account.id).single();
   if(existingError)throw new OperationError('profile_unavailable',503,'Profil bilgileri yüklenemedi.');
+  if(signal?.aborted)throw new OperationError('request_cancelled',503,'İstek iptal edildi.');
   const {error:uploadError}=await db.storage.from(avatarBucket).upload(path,bytes,{contentType,upsert:true,cacheControl:'3600'});
   if(uploadError)throw new OperationError('avatar_upload_failed',503,'Profil görseli yüklenemedi.');
   const {error:updateError}=await db.from('customer_profiles').update(

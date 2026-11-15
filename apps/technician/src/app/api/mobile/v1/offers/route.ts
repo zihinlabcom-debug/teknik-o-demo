@@ -1,4 +1,4 @@
 import {mobileRead}from '../../../../../../../../src/lib/mobile-gateway';
-import {technicianOffers}from '@/lib/operation-server';
+import {readOwnOpenMobileOffers}from '@/lib/mobile-offer-window';
 export const dynamic='force-dynamic';
-export async function GET(req:Request){return mobileRead(req,'technician',async()=> (await technicianOffers(50)).slice(0,50))}
+export async function GET(req:Request){return mobileRead(req,'technician',readOwnOpenMobileOffers)}
