@@ -1,0 +1,4 @@
+import {mobileRead} from '../../../../../../../../../src/lib/mobile-gateway';
+import {readOwnAppointmentHistory} from '../../../../../../../../../src/lib/mobile-appointment-history';
+export const dynamic='force-dynamic';
+export async function GET(request:Request){return mobileRead(request,'customer',()=>readOwnAppointmentHistory(new URL(request.url).searchParams.get('cursor')))}

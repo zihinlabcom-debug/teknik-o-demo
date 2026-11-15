@@ -1,0 +1,11 @@
+import 'server-only';
+import type {T100State,T103Funding} from './t100-contract';
+import {MobileError,type MobileRole} from './mobile-principal';
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+export function mobileFunding(state:T100State,role:MobileRole){
+ if(!state.funding)return null;const f=state.funding,number=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
+ if(!number(f.approvedMinor)||!number(f.securedMinor)||typeof f.fullySecured!=='boolean'||!Array.isArray(f.parts)||f.parts.length>300)throw new MobileError(503,'funding_unavailable');
+ const ids=new Set<string>();const parts=f.parts.map((p:T103Funding['parts'][number])=>{if(!p||!uuid.test(p.intentId)||ids.has(p.intentId)||p.costId!==null&&!uuid.test(p.costId)||!['initial','additional'].includes(p.purpose)||!number(p.amountMinor)||p.amountMinor===0||!number(p.attempt)||p.attempt<1||p.approvalVersion!==null&&(!number(p.approvalVersion)||p.approvalVersion<1)||typeof p.status!=='string'||!['pending_authorization','authorization_failed','authorized','capture_failed','captured','voided','partially_refunded','refunded','cancelled','requires_review'].includes(p.status)||typeof p.secured!=='boolean'||typeof p.uncertain!=='boolean'||typeof p.canRetry!=='boolean'||p.canRetry&&(p.status!=='authorization_failed'||p.uncertain||p.secured))throw new MobileError(503,'funding_unavailable');ids.add(p.intentId);return {intentId:p.intentId,costId:p.costId,purpose:p.purpose,attempt:p.attempt,status:p.status,amountMinor:p.amountMinor,approvalVersion:p.approvalVersion,secured:p.secured,uncertain:p.uncertain,canRetry:role==='customer'&&p.purpose==='additional'&&p.costId!==null&&p.approvalVersion!==null&&p.canRetry}});
+ return {approvedMinor:f.approvedMinor,securedMinor:f.securedMinor,fullySecured:f.fullySecured,parts};
+}
+export function mobileProviderExecution(){return process.env.NEXT_PUBLIC_SUPABASE_URL==='https://ysbaycbflopdmzwfhhnc.supabase.co'&&process.env.T137_MOBILE_FINANCE_ENABLED==='true'&&process.env.T100_SIMULATION_ONLY==='false'&&process.env.STAGE12_IYZICO_SANDBOX_ENABLED==='true'&&process.env.T100_IYZICO_EXECUTION_ENABLED==='true'&&process.env.STAGE12_FAKE_FINANCE_ENABLED==='false'}
