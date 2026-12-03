@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { transparentLogo } from './assets';
+import { homeBrandSymbol, homeBrandWordmark } from './assets';
 import { useCustomer } from './context';
 import { screenMounted } from './performance';
 import { states, type RequestState, type FlowScreen } from './model';
@@ -33,8 +33,8 @@ export function Icon({ name, size = 24, color = c.navy, filled = false }: { name
 }
 export function Brand({ large = false }: { large?: boolean }) {
   return <View style={[s.brand, large && { flexDirection: 'column', gap: 10 }]}>
-    <Image source={transparentLogo} contentFit="contain" accessibilityLabel="HizmetPey onaylı orijinal logo: beyaz çatı, bakır tokalaşma" style={{ width: large ? 126 : 44, height: large ? 92 : 34 }} />
-    <Text style={[s.wordmark, large && { fontSize: 30 }]}>HizmetPey</Text>
+    <Image source={homeBrandSymbol} contentFit="contain" accessibilityLabel="HizmetPey logo sembolü" style={{ width: large ? 78 : 42, height: large ? 78 : 42 }} />
+    <Image source={homeBrandWordmark} contentFit="contain" accessibilityLabel="HizmetPey" style={{ width: large ? 210 : 112, height: large ? 70 : 38 }} />
   </View>;
 }
 export function CircleButton({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) {

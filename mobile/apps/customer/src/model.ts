@@ -50,12 +50,17 @@ export function parseRequests(value: unknown): RequestItem[] {
   if (!Array.isArray(value) || value.length > 50) throw Error('invalid_requests');
   return value.map(item => {
     if (!item || typeof item.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(item.id)) throw Error('invalid_request');
-    // T113 supplies operation.label, but no typed lifecycle or cancellation policy.
-    // Do not derive a completed job or a cancellation right from service_requests.status.
+    // Only the server's explicit operation code is a lifecycle projection.
+    // Raw service_requests.status and human labels never confer cancellation rights.
+    const code=typeof item.operation?.code==='string'?item.operation.code:'';
+    const state=requestState(code);
     return { id: item.id, title: typeof item.category === 'string' ? item.category : 'Hizmet talebi', category: null,
-      state: 'unknown', label: typeof item.label === 'string' ? item.label : states.unknown.label,
-      date: null, location: null, cancellation: { allowed: false, verified: false } };
+      state, label: typeof item.label === 'string' ? item.label : states.unknown.label,
+      date: typeof item.createdAt==='string'&&Number.isFinite(Date.parse(item.createdAt))?new Date(item.createdAt).toLocaleDateString('tr-TR',{timeZone:'Europe/Istanbul'}):null, location: null, cancellation: { allowed: false, verified: false } };
   });
+}
+export function requestState(code:unknown):RequestState{
+  switch(code){case 'distributing':case 'redistributing':return 'searching';case 'assigned':return 'assigned';case 'in_progress':return 'in_progress';case 'completed':return 'completed';case 'cancelled':return 'cancelled';default:return 'unknown';}
 }
 export function previewRequests(): RequestItem[] {
   return (['searching', 'assigned', 'in_progress', 'completed', 'cancelled'] as const).map((state, i) => ({

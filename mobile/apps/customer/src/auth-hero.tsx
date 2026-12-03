@@ -11,11 +11,11 @@ export function AuthHero({ width, height, top, theme }: { width: number; height:
   const wave = 'M-20 137C46 99 86 141 169 130S302 139 410 83';
   return <Svg testID={`auth-hero-${theme}`} width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden={true}>
     <Defs>
-      <LinearGradient id={prefix + 'navy'} x1="0%" y1="0%" x2="90%" y2="100%"><Stop offset="0" stopColor={p.blue.value} /><Stop offset=".52" stopColor={p.lightNavy.value} /><Stop offset="1" stopColor={p.deep.value} /></LinearGradient>
-      <RadialGradient id={prefix + 'brandLight'} cx="45%" cy="70%" rx="57%" ry="54%"><Stop offset="0" stopColor={p.lightNavy.value} stopOpacity=".72" /><Stop offset=".48" stopColor={p.blue.value} stopOpacity=".4" /><Stop offset="1" stopColor={p.navy.value} stopOpacity="0" /></RadialGradient>
-      <LinearGradient id={prefix + 'copper'} x1="0%" y1="0%" x2="100%" y2="0%"><Stop offset="0" stopColor={p.copper.value} /><Stop offset=".25" stopColor={p.copperLight.value} /><Stop offset=".48" stopColor="#FFF1D6" /><Stop offset=".65" stopColor={p.copper.value} /><Stop offset="1" stopColor={p.copperLight.value} /></LinearGradient>
-      <LinearGradient id={prefix + 'metal'} x1="0%" y1="0%" x2="90%" y2="100%"><Stop offset="0" stopColor="#EEE5D6" /><Stop offset=".35" stopColor="#899FA9" /><Stop offset=".6" stopColor="#D7B28A" /><Stop offset="1" stopColor="#795C49" /></LinearGradient>
-      <RadialGradient id={prefix + 'warm'}><Stop offset="0" stopColor="#E99A51" stopOpacity=".24" /><Stop offset="1" stopColor="#E99A51" stopOpacity="0" /></RadialGradient>
+      <LinearGradient id={prefix + 'navy'} x1="0%" y1="0%" x2="90%" y2="100%"><Stop offset={0} stopColor={p.blue.value} /><Stop offset={.52} stopColor={p.lightNavy.value} /><Stop offset={1} stopColor={p.deep.value} /></LinearGradient>
+      <RadialGradient id={prefix + 'brandLight'} cx="45%" cy="70%" rx="57%" ry="54%"><Stop offset={0} stopColor={p.lightNavy.value} stopOpacity={.72} /><Stop offset={.48} stopColor={p.blue.value} stopOpacity={.4} /><Stop offset={1} stopColor={p.navy.value} stopOpacity={0} /></RadialGradient>
+      <LinearGradient id={prefix + 'copper'} x1="0%" y1="0%" x2="100%" y2="0%"><Stop offset={0} stopColor={p.copper.value} /><Stop offset={.25} stopColor={p.copperLight.value} /><Stop offset={.48} stopColor="#FFF1D6" /><Stop offset={.65} stopColor={p.copper.value} /><Stop offset={1} stopColor={p.copperLight.value} /></LinearGradient>
+      <LinearGradient id={prefix + 'metal'} x1="0%" y1="0%" x2="90%" y2="100%"><Stop offset={0} stopColor="#EEE5D6" /><Stop offset={.35} stopColor="#899FA9" /><Stop offset={.6} stopColor="#D7B28A" /><Stop offset={1} stopColor="#795C49" /></LinearGradient>
+      <RadialGradient id={prefix + 'warm'}><Stop offset={0} stopColor="#E99A51" stopOpacity={.24} /><Stop offset={1} stopColor="#E99A51" stopOpacity={0} /></RadialGradient>
       <Pattern id={prefix + 'dots'} width={5} height={5} patternUnits="userSpaceOnUse"><Circle cx={1.5} cy={1.5} r={.55} fill="#A3C4D4" fillOpacity={.26} /></Pattern>
     </Defs>
     <Rect width={width} height={height} fill="white" />

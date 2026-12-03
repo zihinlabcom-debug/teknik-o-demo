@@ -19,11 +19,11 @@ export function T124HeroBackground({ compact = false }: { compact?: boolean }) {
   const ref = (name: string) => `url(#${id}${name})`;
   return <View testID="t124-hero-surface" pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={({nativeEvent:{layout:{width,height}}})=>setSize(current=>current.width===width&&current.height===height?current:{width,height})}>
     {size.width > 0 && size.height > 0 ? <Svg testID="t124-hero-art" width={size.width} height={size.height} viewBox="0 0 428 340" preserveAspectRatio="none" aria-hidden={true}>
-      <Defs><LinearGradient id={id+'navy'} x1="0%" y1="0%" x2="100%" y2="0%"><Stop offset="0" stopColor={p.blue.value}/><Stop offset=".5" stopColor={p.lightNavy.value}/><Stop offset="1" stopColor={p.navy.value}/></LinearGradient>
-        <LinearGradient id={id+'shade'} x1="0%" y1="0%" x2="0%" y2="100%"><Stop offset="0" stopColor={p.deep.value} stopOpacity="0"/><Stop offset=".45" stopColor={p.deep.value} stopOpacity=".15"/><Stop offset="1" stopColor={p.deep.value} stopOpacity=".95"/></LinearGradient>
-        <LinearGradient id={id+'copper'} x1="0%" y1="100%" x2="100%" y2="0%"><Stop offset="0" stopColor={p.copper.value}/><Stop offset=".65" stopColor={p.copperLight.value}/><Stop offset="1" stopColor={p.copper.value}/></LinearGradient></Defs>
+      <Defs><LinearGradient id={id+'navy'} x1="0%" y1="0%" x2="100%" y2="0%"><Stop offset={0} stopColor={p.blue.value}/><Stop offset={.5} stopColor={p.lightNavy.value}/><Stop offset={1} stopColor={p.navy.value}/></LinearGradient>
+        <LinearGradient id={id+'shade'} x1="0%" y1="0%" x2="0%" y2="100%"><Stop offset={0} stopColor={p.deep.value} stopOpacity={0}/><Stop offset={.45} stopColor={p.deep.value} stopOpacity={.15}/><Stop offset={1} stopColor={p.deep.value} stopOpacity={.95}/></LinearGradient>
+        <LinearGradient id={id+'copper'} x1="0%" y1="100%" x2="100%" y2="0%"><Stop offset={0} stopColor={p.copper.value}/><Stop offset={.65} stopColor={p.copperLight.value}/><Stop offset={1} stopColor={p.copper.value}/></LinearGradient></Defs>
       <Rect width="428" height="340" fill={ref('navy')}/><Rect width="428" height="340" fill={ref('shade')}/>
-      {!compact ? <><Path d="M-12 326C108 350 239 342 327 292S413 235 446 206V340H-12Z" fill={ref('copper')} opacity=".55"/><Path d="M-12 326C121 347 245 337 336 294S415 259 446 252" fill="none" stroke={ref('copper')} strokeWidth="11" strokeOpacity=".14"/><Path d="M-12 326C121 347 245 337 336 294S415 259 446 252" fill="none" stroke={ref('copper')} strokeWidth="1.5"/></> : <Path d="M-10 338C126 306 221 351 438 267" fill="none" stroke={ref('copper')} strokeWidth="1.8" opacity=".75"/>}
+      {!compact ? <><Path d="M-12 326C108 350 239 342 327 292S413 235 446 206V340H-12Z" fill={ref('copper')} opacity={.55}/><Path d="M-12 326C121 347 245 337 336 294S415 259 446 252" fill="none" stroke={ref('copper')} strokeWidth={11} strokeOpacity={.14}/><Path d="M-12 326C121 347 245 337 336 294S415 259 446 252" fill="none" stroke={ref('copper')} strokeWidth={1.5}/></> : <Path d="M-10 338C126 306 221 351 438 267" fill="none" stroke={ref('copper')} strokeWidth={1.8} opacity={.75}/>}
     </Svg> : null}
   </View>;
 }

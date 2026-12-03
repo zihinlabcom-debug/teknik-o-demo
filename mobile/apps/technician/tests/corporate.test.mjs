@@ -1,9 +1,13 @@
+import {offerWindow} from '../src/offer-window.ts';
+import {appointmentISO} from '../src/appointment-input.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { palette, visual } from '../src/theme.ts';
 import * as readIntegration from '../src/read-integration.ts';
+import * as authEntry from '../src/auth-entry.ts';
+import * as userVisibleCopy from '../../../packages/ui/src/user-visible-copy.ts';
 
 const require = createRequire(new URL('../package.json', import.meta.url));
 const React = require('react'), ts = require('typescript');
@@ -41,8 +45,8 @@ function screens(session, effects = []) {
     'expo-router': { router: {}, Redirect: 'redirect', useLocalSearchParams: () => ({ screen: 'profilim' }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     '@hizmetpey/ui': { useSession: () => session },
-    '@hizmetpey/contracts': { parseSummaries: x => x },
-    './read-integration': readIntegration,
+    '../../../packages/ui/src/notification-read-control':{NotificationReadControl:()=>null},'../../../packages/ui/src/user-visible-copy':userVisibleCopy,'./professional-status':{ProfessionalStatus:()=>null},'./appointment-calendar':{AppointmentCalendar:()=>null},'./financial-screen':{OwnFinancialRecords:()=>null},'../../../packages/ui/src/use-owned-resource':{useOwnedResource:()=>({value:null,error:'',reload(){}})}, '@hizmetpey/contracts': { parseSummaries: x => x },
+    './offer-window':{offerWindow},'./appointment-input':{appointmentISO}, './auth-entry':authEntry, './read-integration': readIntegration,
     './design': { colors: palette, s: {}, Icon: 'icon', HeroBackdrop: 'hero', Brand: 'brand', Avatar: 'avatar', Card: 'card', Action: 'action', TabBar: 'tabs', tabs: [], SectionTitle: 'title' },
     './theme': { visual },
     ...Object.fromEntries(['calendar', 'profile', 'security', 'support', 'earnings', 'notifications'].map(name => [`../assets/${name}.png`, name])),

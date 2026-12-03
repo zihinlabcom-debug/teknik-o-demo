@@ -84,3 +84,9 @@ export function visibleSummary(data: ReadSnapshots, resource: unknown, id: unkno
   if ((resource !== 'offers' && resource !== 'jobs') || typeof id !== 'string' || data[resource].state !== 'ready') return null;
   return data[resource].rows.find(row => row.id === id) ?? null;
 }
+export function parseAvailability(value: unknown): { available: boolean; approved: boolean } {
+  if (!value || typeof value !== 'object' || !('available' in value) ||
+      !('approved' in value) || typeof value.available !== 'boolean' || typeof value.approved !== 'boolean')
+    throw Error('invalid_availability');
+  return { available: value.available, approved: value.approved };
+}

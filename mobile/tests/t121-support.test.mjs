@@ -1,3 +1,4 @@
+import {profileWrite,defaultFirst} from '../apps/customer/src/profile-policy.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -23,7 +24,7 @@ test('Unsaved notification drafts never share state or imply loaded preferences'
 test('Profile interception retains the existing authentication boundary', () => {
   const source = readFileSync(new URL('../apps/customer/src/flow-screens.tsx', import.meta.url), 'utf8');
   assert.ok(source.indexOf("!data.preview && !publicScreens.has(screen)") < source.indexOf('if (isSupportSection(screen))'));
-  assert.match(source, /SupportDetailScreen key=\{screen\}/);
+  assert.ok(source.includes("SupportDetailScreen key={(data.accountId??'preview')+':'+screen}"));
   const view = readFileSync(new URL('../apps/customer/src/support-screen.tsx', import.meta.url), 'utf8');
   assert.match(view, /await data.logout\(\)/);
   assert.match(view, /if \(data.preview\) return/);
@@ -68,11 +69,13 @@ test('The actual screen omits all sample identity/address/cards outside developm
   for (const [development, preview] of [[false, false], [false, true], [true, false], [true, true]]) {
     const context = { preview, logout: async () => {} }, module = { exports: {} };
     const imports = {
+      '../../../packages/ui/src/device-notification-controls':{DeviceNotificationControls:()=>null},
+      '../../../packages/ui/src/legal-document':{LegalDocument:()=>null},'../../../packages/ui/src/use-notification-preferences':{useNotificationPreferences:()=>({ready:false,busy:false,values:initialNotificationPreferences(),error:'',message:'',change(){},save(){},reload(){}})},
       react: React, 'react-native': native, 'expo-image': { Image: () => null },
       'expo-linear-gradient': { LinearGradient: Block }, 'expo-router': { router: {}, useFocusEffect: () => {} },
       'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 47, bottom: 34 }) },
       '../app.config': { default: { expo: { version: '0.0.1' } }, __esModule: true }, './assets': {},
-      './context': { useCustomer: () => context }, './design': { c: {}, Icon: () => null, Button: ({ label }) => React.createElement('button', null, label) },
+      './profile-policy':{profileWrite,defaultFirst}, './context': { useCustomer: () => context }, './design': { c: {}, Icon: () => null, Button: ({ label }) => React.createElement('button', null, label) },
       './compact-hero': { CompactHero: ({title}) => React.createElement('header',null,title) }, './support-hero': { SupportHero: () => null }, './t124-hero': { T124HeroBackground: () => null, HeroIllustration: () => null }, './t124-hero-presentation': { supportHeroKind: () => undefined }, './support-icons': { SupportIcon: () => null },
       './support-presentation': { supportSections, notificationOptions: [], initialNotificationPreferences, supportPreview },
     };
@@ -88,8 +91,8 @@ test('The actual screen omits all sample identity/address/cards outside developm
     assert.equal(profile.includes('Örnek Müşteri'), examplesExpected);
     assert.equal(personal.includes('ornek@example.invalid'), examplesExpected);
     assert.equal(addresses.includes('Örnek Mahalle'), examplesExpected);
-    assert.equal(cards.includes('DEMO'), examplesExpected);
-    assert.ok(!profile.includes('Doğrulandı'));
+    assert.equal(cards.includes('DEMO'), false);
+    assert.ok(cards.includes('Henüz kullanıma açık değil'));
     assert.ok(!cards.includes('PCI'));
   }
 });

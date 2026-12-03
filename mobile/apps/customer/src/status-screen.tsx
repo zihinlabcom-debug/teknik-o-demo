@@ -1,3 +1,4 @@
+import {useRequestStatus} from './use-request-status';
 import React, { useCallback } from 'react';
 import { Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
@@ -17,8 +18,8 @@ const illustrations: Record<StatusRoute, number> = {
   empty: require('../assets/status-t125-r1/empty.png'), 'no-provider': require('../assets/status-t125-r1/no-provider.png'),
   'no-results': require('../assets/status-t125-r1/no-results.png'), review: require('../assets/status-t125-r1/review.png'),
 };
-export function StatusScreen({ screen }: { screen: StatusRoute }) {
-  const data = useCustomer(), inset = useSafeAreaInsets(), { width } = useWindowDimensions(), content = statusContent[screen];
+export function StatusScreen({ screen,id }: { screen: StatusRoute;id?:string }) {
+  const data = useCustomer(), inset = useSafeAreaInsets(), { width } = useWindowDimensions(), verified=useRequestStatus(screen,id),content = {...statusContent[screen],...verified.override};
   const expired = screen === 'expired', artWidth = Math.min(width - 32, 360);
   useFocusEffect(useCallback(() => {
     const bar = Platform.OS === 'ios' ? StatusBar.pushStackEntry({ barStyle: 'light-content' }) : null;
@@ -36,7 +37,7 @@ export function StatusScreen({ screen }: { screen: StatusRoute }) {
       <Text accessibilityRole="header" style={styles.title}>{content.title}</Text>
       <Text style={styles.detail}>{content.detail}</Text>
       <View style={styles.actions}>
-        {content.retry ? <><Pressable testID="status-retry" accessibilityRole="button" accessibilityLabel="Tekrar Dene" accessibilityState={{ disabled: !statusRetryAvailable }} disabled={!statusRetryAvailable} style={[styles.button, screen === 'offline' ? styles.outline : styles.disabled]}><Text style={[styles.buttonText, screen === 'offline' && styles.navyText]}>Tekrar Dene</Text></Pressable><Text style={styles.retryNote}>Güvenli tekrar deneme henüz kullanılamıyor. Bekleyen işlemler yeniden gönderilmez.</Text></> : null}
+        {verified.canRefresh?<><Pressable testID="status-read-refresh" accessibilityRole="button" accessibilityLabel="Güncel Durumu Sorgula" onPress={verified.refresh} style={[styles.button,styles.secondary]}><Text style={styles.buttonText}>Güncel Durumu Sorgula</Text></Pressable><Text style={styles.retryNote}>Yalnız mevcut kayıtlar okunur. Bekleyen işlemler yeniden gönderilmez.</Text></>:content.retry ? <><Pressable testID="status-retry" accessibilityRole="button" accessibilityLabel="Tekrar Dene" accessibilityState={{ disabled: !statusRetryAvailable }} disabled={!statusRetryAvailable} style={[styles.button, screen === 'offline' ? styles.outline : styles.disabled]}><Text style={[styles.buttonText, screen === 'offline' && styles.navyText]}>Tekrar Dene</Text></Pressable><Text style={styles.retryNote}>Güvenli tekrar deneme henüz kullanılamıyor. Bekleyen işlemler yeniden gönderilmez.</Text></> : null}
         <Pressable testID="status-destination" accessibilityRole="button" accessibilityLabel={expired ? 'Giriş Yap' : 'Kategorilere Dön'} onPress={() => router.navigate(statusDestination(screen))} style={[styles.button, content.retry && styles.secondary]}>
           {!content.retry ? <LinearGradient pointerEvents="none" colors={expired ? [p.copperLight.value, '#CF620D'] : [p.blue.value, p.deep.value]} style={[StyleSheet.absoluteFill, styles.buttonGradient]} /> : null}
           {!content.retry ? <Icon name={expired ? 'logout' : 'grid'} color="white" size={21} /> : null}<Text style={[styles.buttonText, content.retry && styles.navyText]}>{expired ? 'Giriş Yap' : 'Kategorilere Dön'}</Text>

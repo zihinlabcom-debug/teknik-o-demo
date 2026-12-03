@@ -20,7 +20,7 @@ export function HeroBackdrop() {
   const suffix = useId().replace(/[^a-zA-Z0-9]/g, '');
   const navyId = `navy${suffix}`, copperId = `copper${suffix}`;
   return <View style={StyleSheet.absoluteFill} pointerEvents="none"><Svg width="100%" height="100%" viewBox="0 0 428 330" preserveAspectRatio="none">
-    <Defs><LinearGradient id={navyId} x1="0" y1="0" x2="1" y2="1"><Stop stopColor="#00162C" /><Stop offset=".65" stopColor="#07385B" /><Stop offset="1" stopColor="#12375D" /></LinearGradient><LinearGradient id={copperId} x1="0" y1="0" x2="1" y2="1"><Stop stopColor={colors.lightCopper} /><Stop offset=".6" stopColor={colors.copper} /><Stop offset="1" stopColor={colors.copperText} /></LinearGradient></Defs>
+    <Defs><LinearGradient id={navyId} x1="0" y1="0" x2="1" y2="1"><Stop stopColor="#00162C" /><Stop offset={.65} stopColor="#07385B" /><Stop offset={1} stopColor="#12375D" /></LinearGradient><LinearGradient id={copperId} x1="0" y1="0" x2="1" y2="1"><Stop stopColor={colors.lightCopper} /><Stop offset={.6} stopColor={colors.copper} /><Stop offset={1} stopColor={colors.copperText} /></LinearGradient></Defs>
     <Rect width="428" height="330" fill={`url(#${navyId})`} /><Path d="M100 330C180 235 326 234 428 132V330Z" fill={`url(#${copperId})`} />
   </Svg></View>;
 }
@@ -32,7 +32,7 @@ export function Brand({ stacked = false, light = false }: { stacked?: boolean; l
   const wordmark = (stacked ? 200 : 150) * scale;
   return <View testID="technician-brand" style={[s.brand, stacked && { flexDirection: 'column', height: 158 * scale, alignSelf: 'center', gap: 0 }]}>
     {!light ? <Svg pointerEvents="none" aria-hidden width={stacked ? 260 * scale : 260 * scale} height={stacked ? 180 * scale : 100 * scale} style={{ position: 'absolute', left: -20 * scale, top: stacked ? -12 * scale : -23 * scale }}>
-      <Defs><RadialGradient id={glowId} cx="50%" cy="50%" rx="50%" ry="50%"><Stop offset="0" stopColor="#D4E6EE" stopOpacity=".9" /><Stop offset=".55" stopColor="#8AB2CA" stopOpacity=".65" /><Stop offset="1" stopColor="#2B5177" stopOpacity="0" /></RadialGradient></Defs><Rect width="100%" height="100%" fill={`url(#${glowId})`} />
+      <Defs><RadialGradient id={glowId} cx="50%" cy="50%" rx="50%" ry="50%"><Stop offset={0} stopColor="#D4E6EE" stopOpacity={.9} /><Stop offset={.55} stopColor="#8AB2CA" stopOpacity={.65} /><Stop offset={1} stopColor="#2B5177" stopOpacity={0} /></RadialGradient></Defs><Rect width="100%" height="100%" fill={`url(#${glowId})`} />
     </Svg> : null}
     <Image testID="technician-brand-symbol" accessibilityLabel="HizmetPey onaylı logo sembolü" source={brandSymbol} style={{ width: symbol, height: symbol }} resizeMode="contain" />
     <View style={{ alignItems: stacked ? 'center' : 'flex-start' }}><Image testID="technician-brand-wordmark" accessibilityLabel="HizmetPey" source={brandWordmark} style={{ width: wordmark, height: wordmark / 3 }} resizeMode="contain" /><Text style={[s.brandSub, { color: light ? '#12375D' : '#F5F7FA' }]}>Hizmet Veren</Text></View>

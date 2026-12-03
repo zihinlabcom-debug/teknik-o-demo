@@ -1,3 +1,5 @@
+import {PublicContactLink} from './contact-link';
+import {useSupportReceipt} from '../../../packages/ui/src/use-support-receipt';
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -8,11 +10,12 @@ import { corporateInfo, extraPreview, initialWriteTopic, messageErrors, money, r
 import type { FlowScreen } from './model';
 import { flowHeroKind } from './t124-hero-presentation';
 
-// Presentation only: no transport, session creation, persistent writes or financial decisions.
+// Existing result views read their own persisted receipt through Session; no direct transport or financial decisions.
 export function SupportFlowScreen({ screen }: { screen: FlowScreen }) {
-  const data = useCustomer(), params = useLocalSearchParams<{ id?: string; mode?: string; topic?: string; decision?: string }>();
+  const data = useCustomer(), params = useLocalSearchParams<{ id?: string; mode?: string; topic?: string; decision?: string;key?:string|string[] }>();
   const [topic, setTopic] = useState<string>(initialWriteTopic(params.topic)), [message, setMessage] = useState(''), [open, setOpen] = useState(false), [errors, setErrors] = useState<string[]>([]);
-  const fixture = extraPreview(__DEV__, data.preview), result = resultPreviewAllowed(__DEV__, data.preview, params.mode);
+  const receipt=useSupportReceipt(params.key,!data.preview&&(screen==='message-received'||screen==='feedback-received'));
+  const fixture = extraPreview(__DEV__, data.preview), previewResult = resultPreviewAllowed(__DEV__, data.preview, params.mode),result=previewResult||!!receipt.value;
   const requestBack = () => params.id ? go('request', { id: params.id }) : router.navigate('/taleplerim');
   const shell = (title: string, content: React.ReactNode) => <RequestBrandPage title={screen === 'extra' ? 'Ek Maliyet Talebi' : screen === 'extra-detail' ? 'Ek Maliyet Detayı' : screen === 'extra-result' ? result && params.decision === 'approve' ? 'Ek Maliyet Onay Sonucu' : result && params.decision === 'reject' ? 'Ek Maliyet Ret Sonucu' : 'Ek Maliyet Sonucu' : title} compact heroKind={flowHeroKind(screen, topic, params.decision, result)}>{content}</RequestBrandPage>;
   if (screen === 'support-actions') return shell('Şikâyet ve Öneri İşlemleri', <>
@@ -20,12 +23,12 @@ export function SupportFlowScreen({ screen }: { screen: FlowScreen }) {
     <MenuRow label="Şikâyetlerim" icon="clipboard" onPress={() => go('complaints')} />
     <MenuRow label="Yeni Şikâyet" icon="plus" onPress={() => go('complaint-new')} />
     <MenuRow label="Öneri / Geri Bildirim" icon="mail" onPress={() => go('write', { topic: 'suggestion' })} />
-    <MenuRow label="Şikâyet Detayı" description={data.preview ? 'Sentetik örneği incele' : 'Başvurunuzu listeden seçin'} icon="info" onPress={() => go(data.preview ? 'complaint-detail' : 'complaints')} />
-    <Notice>Bu sürümde yeni başvuru gönderilmez. Mevcut kayıtlar yalnız doğrulanmış veri kaynağından gösterilir.</Notice>
+    <MenuRow label="Şikâyet Detayı" description={data.preview ? 'Örnek görünümü incele' : 'Başvurunuzu listeden seçin'} icon="info" onPress={() => go(data.preview ? 'complaint-detail' : 'complaints')} />
+    <Notice>Hizmet şikâyetleri ilgili hizmete bağlı başvuru akışından gönderilir. Genel öneri ve mesajlar Bize Yazın bölümünden mevcut destek kaydı olarak gönderilir; kullanılabilirlik bu ortamın yazma iznine bağlıdır.</Notice>
   </>);
   if (screen === 'contact') return shell('İletişim', <>
     <Heading>İletişim ve Kurumsal Bilgiler</Heading>
-    {corporateInfo.map(row => <Card key={row.label}><View style={s.row}><View style={s.iconTile}><Icon name={row.icon} color={c.copperText} /></View><View style={s.flex}><Text style={s.menuLabel}>{row.label}</Text><Text style={s.body}>{row.value}</Text></View></View></Card>)}
+    {corporateInfo.map(row=>{const content=<View style={s.row}><View style={s.iconTile}><Icon name={row.icon} color={c.copperText}/></View><View style={s.flex}><Text style={s.menuLabel}>{row.label}</Text><Text style={s.body}>{row.value}</Text></View></View>;return <Card key={row.label}>{row.label==='Telefon'||row.label==='E-posta'?<PublicContactLink channel={row.label==='Telefon'?'phone':'email'} enabled={!data.preview&&data.state==='ready'}>{content}</PublicContactLink>:content}</Card>})}
     <Button label="Bize Yazın" icon="send" onPress={() => go('write')} />
   </>);
   if (screen === 'write') return shell('Bize Yazın', <>
@@ -44,10 +47,12 @@ export function SupportFlowScreen({ screen }: { screen: FlowScreen }) {
   </>);
   if (screen === 'message-received' || screen === 'feedback-received') return shell('İletişim', <>
     <CenterIcon name={result ? 'check' : 'info'} success={result} />
-    <Heading>{result ? 'Mesajınız Alındı' : 'Gönderim doğrulanmadı'}</Heading>
-    <Notice warning>{result ? 'Örnek Sonuç / Gerçek Mesaj Gönderilmedi' : 'Doğrulanmış gönderim sonucu bulunmuyor. Mesajınız gönderilmiş kabul edilmez.'}</Notice>
-    <Body center>{result ? 'Bu ekran sonuç tasarımının önizlemesidir. Mesaj kaydı oluşturulmadı.' : 'Yeni bir mesaj hazırlayabilir veya Destek ekranına dönebilirsiniz.'}</Body>
-    <Card><Text style={s.menuLabel}>Başvuru / Talep No</Text><Body>Gerçek başvuru numarası yok</Body></Card>
+    <Heading>{receipt.value?(receipt.value.topic==='suggestion'?'Geri Bildiriminiz Kaydedildi':'Mesajınız Kaydedildi'):previewResult?'Mesajınız Alındı':'Gönderim doğrulanmadı'}</Heading>
+    <Notice warning>{receipt.value?'Mesaj kaydı oluşturuldu ve hesabınızda görüntülenebiliyor.':previewResult?'Örnek görünüm · Gerçek mesaj gönderilmedi':'Gönderim sonucu belirlenemedi. Mesajınız gönderilmiş kabul edilmez.'}</Notice>
+    <Body center>{receipt.value?(receipt.value.status==='queued'?'Destek ekibine iletilmek üzere kaydedildi. Yanıt henüz yok.':receipt.value.status==='triaged'?'Mesajınız inceleniyor.':'Mesaj kaydı kapalı.'):previewResult?'Bu ekran sonuç tasarımının önizlemesidir. Mesaj kaydı oluşturulmadı.':receipt.loading?'Mesaj durumu kontrol ediliyor.':'Yeni bir mesaj hazırlayabilir veya Destek ekranına dönebilirsiniz.'}</Body>
+    {receipt.error?<Text accessibilityRole="alert" style={l.error}>{receipt.error}</Text>:null}
+    {receipt.value?<Card><Text style={s.menuLabel}>Mesajınız</Text><Body>{receipt.value.message}</Body></Card>:null}
+    {receipt.canRefresh?<Button label="Mesaj Durumunu Yenile" tone="outline" onPress={receipt.refresh}/>:null}
     <Button label="Tamam" onPress={() => router.navigate('/destek')} />
   </>);
   const warning = <Notice warning>{fixture ? 'UI Önizlemesi · Örnek tutarlar · Gerçek Finansal Karar Yok' : 'Doğrulanmış ek maliyet teklifi ve işlem yetkisi bulunmuyor. Onay veya ret gönderilemez.'}</Notice>;

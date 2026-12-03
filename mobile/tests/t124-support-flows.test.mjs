@@ -19,5 +19,5 @@ test('R2 active auxiliary flows use the compact frame without changing shared Pa
 });
 test('new support presentation contains no backend transport, authentication or persistent write; real sends disabled',()=>{
  const flow=src('support-flow-screen.tsx');assert(!/fetch\(|axios|supabase|AsyncStorage|SecureStore|\.post\(/.test(flow));assert(flow.includes('<Button label="Gönder" icon="send" disabled />'));assert(flow.includes('maxLength={500}'));assert(flow.includes('accessibilityRole="alert"'));
- assert(flow.includes('disabled={!fixture}'));assert(flow.includes('validDecision = result && !!fixture'));assert(flow.includes('Gerçek Finansal İşlem Yapılmadı'));assert(flow.includes('Gerçek Mesaj Gönderilmedi'));
+ assert(flow.includes('disabled={!fixture}'));assert(flow.includes('validDecision = result && !!fixture'));assert(flow.includes('Gerçek Finansal İşlem Yapılmadı'));assert(flow.includes('Gerçek mesaj gönderilmedi'));
 });

@@ -21,17 +21,17 @@ test('R2 services reuse the compact title/photograph hero and preserve the shell
   assert.match(ui, /\{illustration\}/);assert.match(ui, /<View style=\{u.content\}>\{children\}<\/View>/);
 });
 
-test('Actual chat render is an honest transcript/composer in preview and blocked outside it', () => {
+test('Actual chat preserves offline preview and renders a guarded connected composer without fake replies', () => {
   const require=createRequire(new URL('../package.json',import.meta.url)),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),ts=require('typescript');
   const code=ts.transpileModule(native('boiler-chat-screen.tsx'),{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
   const Block=({children})=>React.createElement('div',null,children);
   for(const preview of [true,false]){
-    const mocks={react:React,'react-native':{KeyboardAvoidingView:Block,Platform:{OS:'web'},Pressable:Block,ScrollView:Block,StyleSheet:{create:x=>x},Text:Block,View:Block,TextInput:({editable,...props})=>React.createElement('textarea',{disabled:!editable,value:props.value,onChange:()=>{},maxLength:props.maxLength,'aria-label':props.accessibilityLabel})},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:47,bottom:34,left:0,right:0})},'./context':{useCustomer:()=>({preview})},'./design':{c:{canvas:'#fff',navy:'#082B4C'},Icon:()=>null},'./service-flow-ui':{ServiceHero:()=>null}};
+    let calls=0;const mocks={'@hizmetpey/ui':{useSession:()=>({account:null,assessBoiler:()=>{calls++;throw Error('render must not send')}})},'@hizmetpey/contracts':{parseAssessment:x=>x},react:React,'react-native':{KeyboardAvoidingView:Block,Platform:{OS:'web'},Pressable:Block,ScrollView:Block,StyleSheet:{create:x=>x},Text:Block,View:Block,TextInput:({editable,...props})=>React.createElement('textarea',{disabled:!editable,value:props.value,onChange:()=>{},maxLength:props.maxLength,'aria-label':props.accessibilityLabel})},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:47,bottom:34,left:0,right:0})},'./context':{useCustomer:()=>({preview})},'./design':{c:{canvas:'#fff',navy:'#082B4C'},Icon:()=>null},'./service-flow-ui':{ServiceHero:()=>null}};
     const mod={exports:{}};new Function('require','module','exports',code)(name=>{assert(Object.hasOwn(mocks,name),'Unexpected dependency: '+name);return mocks[name]},mod,mod.exports);
     const html=renderToStaticMarkup(React.createElement(mod.exports.BoilerChatScreen,{onPrice:()=>{throw Error('Render must not trigger a price action')}}));
-    assert(html.includes('AI yanıtı değil'));assert(html.includes('Kombi sohbet mesajı'));assert(!html.includes('Arıza kodu (varsa)'));
-    if(preview){assert(html.includes('Mesajlar gönderilmez'));assert(html.includes('Fiyat tasarımını incele'));assert(!html.includes('disabled=""'));}
-    else {assert(html.includes('Mesaj gönderilemez'));assert(html.includes('disabled=""'));assert(!html.includes('Fiyat tasarımını incele'));}
+    assert.equal(calls,0);assert(html.includes('Kombi sohbet mesajı'));assert(!html.includes('Arıza kodu (varsa)'));
+    if(preview){assert(html.includes('AI yanıtı değil'));assert(html.includes('Mesajlar gönderilmez'));assert(html.includes('Fiyat tasarımını incele'));assert(!html.includes('disabled=""'));}
+    else {assert(!html.includes('AI yanıtı değil'));assert(html.includes('disabled=""'));assert(!html.includes('Fiyat tasarımını incele'));assert(!html.includes('Bu adım talep veya ödeme oluşturmaz'));}
   }
 });
 test('No duplicate AI engine or transport is added; the existing web and mobile contracts explain the gap', () => {

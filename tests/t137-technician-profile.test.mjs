@@ -1,0 +1,24 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';import ts from 'typescript';
+class MobileError extends Error{constructor(status,code){super(code);this.status=status;this.code=code}}
+const body={name:'Synthetic Technician',addressCityId:34,addressDistrictId:3401,addressLine:'Synthetic test address',serviceCityId:34,serviceDistrictIds:[3401],currentPassword:'synthetic-not-real'};
+function fixture({role='technician',proof=true,abort=false,mismatch=false,rpcError=null}={}){
+ let calls=0,saved=false,proofs=0;const locations={cities:[{id:34,name:'Synthetic city'}],districts:[{id:3401,cityId:34,name:'Synthetic district'}]};
+ const db={from(table){return {select(){return this},eq(k,v){assert.equal(v,'A');assert.equal(k,table==='technician_profiles'?'user_id':'technician_id');return this},async single(){return {data:{address_city_id:34,address_district_id:3401,address_line:body.addressLine},error:null}},then(resolve,reject){return Promise.resolve({data:[{city_id:34,district_id:mismatch?999:3401}],error:null}).then(resolve,reject)}}},async rpc(name,args){assert.equal(name,'update_technician_profile');assert.equal(args.p_actor_id,'A');assert.equal(args.p_email,'canonical@example.invalid');assert.deepEqual(Array.from(args.p_service_district_ids),[3401]);calls++;saved=true;return {error:rpcError}}};
+ const command={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/lib/mobile-profile-command.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:command,require:key=>{assert.equal(key,'./mobile-principal');return {MobileError}}});
+ const modules={'../../../../src/lib/mobile-profile-command':command,'server-only':{},'./account-supabase':{adminSupabase:()=>db},'../../../../src/lib/mobile-principal':{MobileError,mobileAccount:()=>({id:'A',role}),mobileIdentity:()=>({email:'canonical@example.invalid',email_confirmed_at:'confirmed'})},'../../../../src/lib/mobile-password':{verifyMobilePassword:async()=>{proofs++;return proof}},'../../../../src/lib/mobile-profile-reader':{readMobileLocations:async()=>locations,readOwnMobileProfile:async()=>({id:'A',name:saved?body.name:'Before',email:'canonical@example.invalid'})}};
+ const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../apps/technician/src/lib/mobile-profile.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:key=>{assert.ok(key in modules,key);return modules[key]},Set});
+ const signal=new AbortController();if(abort)signal.abort();return {...exports,signal:signal.signal,calls:()=>calls,proofs:()=>proofs};
+}
+test('Technician edit uses canonical identity and verifies profile and exact service districts after RPC [mock DB/Auth]',async()=>{const f=fixture();const saved=await f.writeEditableTechnicianProfile(body,f.signal);assert.equal(saved.id,'A');assert.equal(saved.name,body.name);assert.equal(f.calls(),1);assert.equal(f.proofs(),1)});
+test('Wrong role, caller email/actor, duplicate districts, coercion and foreign geography never reach profile RPC [mock]',async()=>{
+ const denied=fixture({role:'customer'});await assert.rejects(denied.writeEditableTechnicianProfile(body,denied.signal),e=>e.status===403);assert.equal(denied.calls(),0);
+ for(const patch of [{actorId:'B'},{email:'spoof@example.invalid'},{addressCityId:'34'},{serviceDistrictIds:[3401,3401]},{serviceDistrictIds:[999]}]){const f=fixture();await assert.rejects(f.writeEditableTechnicianProfile({...body,...patch},f.signal),e=>e.status===400);assert.equal(f.calls(),0);assert.equal(f.proofs(),0)}
+});
+test('Bad step-up and cancellation deny writes; unconfirmed persisted profile is not success [mock]',async()=>{for(const option of [{proof:false},{abort:true}]){const f=fixture(option);await assert.rejects(f.writeEditableTechnicianProfile(body,f.signal),e=>e.status===(option.abort?503:403));assert.equal(f.calls(),0)}const changed=fixture({mismatch:true});await assert.rejects(changed.writeEditableTechnicianProfile(body,changed.signal),e=>e.code==='profile_write_unconfirmed');assert.equal(changed.calls(),1)});
+
+
+test('Existing technician RPC rejects inactive account403 and invalid fields409; permission, missing RPC and outage remain503 [actual adapter, mock RPC]',async()=>{
+ for(const [error,status]of [[{code:'P0001',message:'Active technician required'},403],[{code:'P0001',message:'Invalid technician profile data'},409],[{code:'42501',message:'permission denied PRIVATE'},503],[{code:'PGRST202',message:'function missing PRIVATE'},503],[{message:'network PRIVATE'},503]]){
+  const f=fixture({rpcError:error});await assert.rejects(f.writeEditableTechnicianProfile(body,f.signal),e=>e.status===status&&!e.message.includes('PRIVATE'));assert.equal(f.calls(),1);
+ }
+});

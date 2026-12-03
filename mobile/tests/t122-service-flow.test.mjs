@@ -66,10 +66,10 @@ test('Synthetic states require trusted preview; running/completed/cancelled requ
   }
   assert.equal(previewRequest(true,'fake','painting'),null);assert.equal(previewRequest(true,'completed','moving'),null);
 });
-test('New UI adds no auth/API/payment/provider/storage transport or fabricated price', () => {
+test('UI reuses guarded session transport and gates request creation on signed quote, address and schedule', () => {
   const ui=source('service-flow-screen.tsx'),presentation=source('service-flow-presentation.ts');
   assert.doesNotMatch(ui+presentation,/\bfetch\s*\(|axios|createClient|signInWith|signUp\s*\(|localStorage|SecureStore|18900|18\.900/);
-  assert.match(ui,/if \(!preview \|\| !id\)/);assert.match(ui,/label="Talep Oluştur" disabled/);assert.match(ui,/label="Bildirim Al" icon="bell" disabled/);
+  assert.match(ui,/if \(!preview \|\| !id\)/);assert.match(ui,/disabled=\{!quoteValid\|\|creating\|\|uncertain\|\|!defaultAddress\|\|!validSchedule/);assert.match(ui,/await data\.createRequest\(intent\.body/);assert.match(ui,/data\.creationStatus\(intent\.body\.conversationToken/);assert.match(ui,/label="Bildirim Al" icon="bell" disabled/);
   assert.match(ui,/Maks\. Ödeyeceğiniz Fiyat/);assert.match(ui,/Henüz hesaplanmadı/);
   assert(!ui.includes('Ödeme/Fatura'));assert(!ui.includes('Usta ile İletişim'));
 });

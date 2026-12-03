@@ -10,7 +10,7 @@ import { RequestBrandPage } from './request-brand-ui';
 export { WelcomeScreen, OnboardingScreen } from './onboarding-screen';
 export { CustomerLoginScreen as LoginScreen } from './customer-auth-screens';
 export function AuthFlow({ screen }: { screen: FlowScreen }) {
-  return ['register', 'verify', 'recover', 'email-sent', 'new-password', 'password-changed'].includes(screen) ? <CustomerAuthFlow screen={screen} /> : <LegacyAuthFlow screen={screen} />;
+  return ['register', 'verify', 'account-created', 'recover', 'email-sent', 'new-password', 'password-changed'].includes(screen) ? <CustomerAuthFlow screen={screen} /> : <LegacyAuthFlow screen={screen} />;
 }
 function LegacyAuthFlow({ screen }: { screen: FlowScreen }) {
   const data = useCustomer();

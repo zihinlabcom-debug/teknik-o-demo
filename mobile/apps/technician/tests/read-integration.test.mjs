@@ -1,12 +1,16 @@
+import {offerWindow} from '../src/offer-window.ts';
+import {appointmentISO} from '../src/appointment-input.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import * as integration from '../src/read-integration.ts';
+import * as authEntry from '../src/auth-entry.ts';
 import { createApi, ApiError } from '../../../packages/api-client/src/index.ts';
 import { parseAccount } from '../../../packages/contracts/src/index.ts';
 import { palette, visual } from '../src/theme.ts';
+import * as userVisibleCopy from '../../../packages/ui/src/user-visible-copy.ts';
 
 // These are explicitly local adapter fixtures. No remote API/Auth/DB is called.
 const A = '10000000-0000-4000-8000-000000000001', B = '20000000-0000-4000-8000-000000000002';
@@ -101,8 +105,8 @@ function loadScreens(react, useSession, params = {}, source = readFileSync(new U
     react, 'react-native': { ...native, StyleSheet: { create: x => x }, useWindowDimensions: () => ({ width: 428 }) },
     'expo-router': { Redirect: 'redirect', router: { push() {}, replace() {} }, useLocalSearchParams: () => params },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
-    '@hizmetpey/ui': { useSession }, '@hizmetpey/contracts': { parseSummaries: x => x },
-    './read-integration': integration, './theme': { visual },
+    '@hizmetpey/ui': { useSession }, '../../../packages/ui/src/notification-read-control':{NotificationReadControl:()=>null},'../../../packages/ui/src/user-visible-copy':userVisibleCopy,'./professional-status':{ProfessionalStatus:()=>null},'./appointment-calendar':{AppointmentCalendar:()=>null},'./financial-screen':{OwnFinancialRecords:()=>null},'../../../packages/ui/src/use-owned-resource':{useOwnedResource:()=>({value:null,error:'',reload(){}})}, '@hizmetpey/contracts': { parseSummaries: x => x },
+    './offer-window':{offerWindow},'./appointment-input':{appointmentISO}, './auth-entry':authEntry, './read-integration': integration, './theme': { visual },
     './design': { colors: palette, s: {}, tabs: [{ key: 'home' }, { key: 'islerim' }], ...Object.fromEntries(['Icon', 'HeroBackdrop', 'Brand', 'Avatar', 'Card', 'Action', 'TabBar', 'SectionTitle'].map(x => [x, x])) },
   };
   new Function('require', 'module', 'exports', '__DEV__', code + '\nexports.probe={useJobs,Home,SubContent,JobList,Availability,ReadFailure:typeof ReadFailure === "function" ? ReadFailure : undefined,styles:l};')(key => { if (key.endsWith('.png')) return key; assert.ok(key in mocks, key); return mocks[key]; }, mod, mod.exports, true);
@@ -148,7 +152,7 @@ test('Preview, wrong-role and unrelated routes do not read; profile requests onl
   h.setSession({ ...ready(), role: 'customer' }); assert.deepEqual(h.render().jobs, []); h.commit(); await tick(); assert.deepEqual(calls, ['categories']); h.unmount();
 });
 test('Screen production guard denies ready-but-wrong-role; summary navigation never merges sources', () => {
-  const react = { ...React, useState: x => [x, () => {}], useEffect() {} };
+  const react = { ...React, useState: x => [x, () => {}], useRef:x=>({current:x}), useEffect() {} };
   const mod = loadScreens(react, () => ({ ...ready(), account: { id: A, role: 'customer', active: true } }));
   assert.equal(mod.TechnicianScreen({ page: 'home' }).type, 'redirect');
   assert.equal(mod.DetailScreen().type, 'redirect');
@@ -157,7 +161,7 @@ test('Screen production guard denies ready-but-wrong-role; summary navigation ne
 test('Approved Home preview tree, availability, style sheet and brand composition are preserved', () => {
   const lock = JSON.parse(readFileSync(new URL('./fixtures/t128-r5-design-lock.json', import.meta.url), 'utf8'));
   const after = readFileSync(new URL('../src/screens.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const react = { ...React, useState: x => [x, () => {}], useEffect() {} }, session = () => ({ ...ready(), state: 'anonymous', account: null });
+  const react = { ...React, useState: x => [x, () => {}], useRef:x=>({current:x}), useEffect() {} }, session = () => ({ ...ready(), state: 'anonymous', account: null });
   const current = loadScreens(react, session);
   const data = { offers: [], jobs: [], state: 'ready', resources: integration.emptyReads() };
   const normalize = value => JSON.stringify(value, (key, item) => typeof item === 'function' ? `[function:${item.name}]` : typeof item === 'symbol' ? String(item) : key === '_owner' ? undefined : item);
@@ -179,7 +183,7 @@ function textOf(node) {
   return [node.props?.title ?? '', textOf(node.props?.children)].join(' ');
 }
 test('Actual İşlerim list components render separate API rows, loading, empty and error actions', () => {
-  const mod = loadScreens({ ...React, useState: x => [x, () => {}], useEffect() {} }, ready);
+  const mod = loadScreens({ ...React, useState: x => [x, () => {}], useRef:x=>({current:x}), useEffect() {} }, ready);
   const data = { resources: integration.emptyReads(), offers: [offer], jobs: [job], categories: [], retry() {} };
   data.resources.offers = { state: 'ready', rows: [offer], error: null }; data.resources.jobs = { state: 'ready', rows: [job], error: null };
   const offers = textOf(mod.probe.JobList({ preview: false, data, mode: 'offers' }));
@@ -195,18 +199,18 @@ test('Actual İşlerim list components render separate API rows, loading, empty 
   data.resources.jobs.error = integration.readError(new ApiError(403, 'forbidden'));
   assert.match(textOf(mod.probe.JobList({ preview: false, data, mode: 'jobs' })), /Girişe dön/);
 });
-test('Actual profile binds account and categories as a catalog, never as assigned expertise', () => {
-  const mod = loadScreens({ ...React, useState: x => [x, () => {}], useEffect() {} }, ready);
+test('Actual profile delegates own professional data and never renders general catalog as assigned expertise', () => {
+  const mod = loadScreens({ ...React, useState: x => [x, () => {}], useRef:x=>({current:x}), useEffect() {} }, ready);
   const resources = integration.emptyReads(); resources.categories = { state: 'ready', rows: [{ id: 'painting', name: 'Boya' }], error: null };
   const text = textOf(mod.probe.SubContent({ page: 'profilim', preview: false, data: { resources, categories: resources.categories.rows } }));
-  assert.match(text, /Usta rolü ve aktif hesap doğrulandı/); assert.match(text, /Aktif hizmet kategorileri \(katalog\): Boya/); assert.match(text, /Size atanmış uzmanlıklar ve hizmet bölgeleri bu API tarafından sağlanmıyor/);
+  assert.match(text, /Usta rolü ve aktif hesap doğrulandı/); assert.doesNotMatch(text, /Boya|Aktif hizmet kategorileri/); assert.match(text,/Bilgileri yenile/);
 });
 test('Actual summary view selects only requested resource; native refresh uses existing read retry', () => {
-  const react = { ...React, useState: x => [x, () => {}], useEffect() {} };
+  const react = { ...React, useState: x => [x, () => {}], useRef:x=>({current:x}), useEffect() {} };
   const mod = loadScreens(react, ready, { id: A, resource: 'offers' });
   const resources = integration.emptyReads(); resources.offers = { state: 'ready', rows: [offer], error: null }; resources.jobs = { state: 'ready', rows: [{ id: A, status: 'in_progress' }], error: null };
   const data = { resources, offers: [offer], jobs: resources.jobs.rows, retry() {} };
-  const text = textOf(mod.probe.SubContent({ page: 'is-detayi', preview: false, data })); assert.match(text, /Teklif dağıtımda/); assert.doesNotMatch(text, /Devam ediyor/);
+  const detail = mod.probe.SubContent({ page: 'is-detayi', preview: false, data }); assert.equal(detail.type.name,'OwnOfferDetails'); assert.equal(detail.props.id,A); // Offer detail must never render an assigned-job row from the parallel jobs array.
   const home = mod.probe.Home({ preview: false, data }); assert.equal(home.props.refreshControl.props.onRefresh, data.retry); assert.equal(home.props.refreshControl.type, 'RefreshControl');
 });
 test('No second transport/Auth/mutation or preview fixture is introduced into read integration', () => {

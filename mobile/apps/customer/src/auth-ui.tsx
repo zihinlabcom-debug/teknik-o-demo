@@ -38,7 +38,7 @@ export function AuthShell({ title, description, headerTitle = false, children, c
       </ScrollView>
     </KeyboardAvoidingView>
     <Svg pointerEvents="none" aria-hidden={true} width={width} height={64 + insets.bottom} viewBox="0 0 390 98" preserveAspectRatio="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-      <Defs><SvgGradient id="authFooter" x1="0%" y1="0%" x2="0%" y2="100%"><Stop offset="0" stopColor="#E99A51" stopOpacity=".2" /><Stop offset="1" stopColor="#E99A51" stopOpacity="0" /></SvgGradient></Defs>
+      <Defs><SvgGradient id="authFooter" x1="0%" y1="0%" x2="0%" y2="100%"><Stop offset={0} stopColor="#E99A51" stopOpacity={.2} /><Stop offset={1} stopColor="#E99A51" stopOpacity={0} /></SvgGradient></Defs>
       <Path d="M0 40c130-34 164 30 270-18S366 2 390 0v98H0Z" fill="url(#authFooter)" />
     </Svg>
   </View>;

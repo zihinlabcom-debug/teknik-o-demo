@@ -1,5 +1,11 @@
+import {ConnectedGeneralSupport} from './general-support-screen';
+import {ConnectedAdditionalCosts} from './additional-costs-screen';
+import {ConnectedRequestActions} from './request-actions-screen';
+import {ConnectedCaseForm} from './case-form-screen';
+import {ConnectedNotifications} from './notification-screen';
+import {ConnectedCases} from './case-screen';
 import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Modal, FlatList } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Modal, FlatList, ActivityIndicator } from 'react-native';
 import { router, Redirect, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCustomer } from './context';
@@ -19,16 +25,25 @@ import { isStatusRoute } from './status-presentation';
 
 const publicScreens = new Set(['onboarding', 'register', 'address', 'verify', 'account-created', 'recover', 'email-sent', 'new-password', 'password-changed', 'expired']);
 export function FlowScreenRouter() {
-  const params = useLocalSearchParams<{ screen: string; id?: string; category?: string; mode?: string }>(), data = useCustomer();
+  const params = useLocalSearchParams<{ screen: string; id?: string; category?: string; mode?: string; topic?: string|string[] }>(), data = useCustomer();
   const screen = typeof params.screen === 'string' && isFlowScreen(params.screen) ? params.screen : null;
   if (!screen) return <RequestBrandPage title="Sayfa bulunamadı" compact><Body>Bu ekran mevcut değil.</Body></RequestBrandPage>;
+  if(!data.preview&&screen==='address'){if(data.state==='loading')return <RequestBrandPage title="Adres Bilgileri" compact><ActivityIndicator accessibilityLabel="Oturum doğrulanıyor"/></RequestBrandPage>;if(data.state==='ready')return <SupportDetailScreen key={data.accountId??'anonymous'} screen="addresses"/>;return <Redirect href={{pathname:'/flow/[screen]',params:{screen:'register'}}}/>;}
+  if(!data.preview&&!publicScreens.has(screen)&&data.state==='loading')return <RequestBrandPage title="Oturum Doğrulanıyor" compact><ActivityIndicator accessibilityLabel="Güvenli oturum yeniden doğrulanıyor"/></RequestBrandPage>;
   if (!data.preview && !publicScreens.has(screen) && data.state !== 'ready') return <Redirect href="/login" />;
-  if (isStatusRoute(screen)) return <StatusScreen screen={screen} />;
-  if (screen === 'profile') return <SupportProfileScreen />;
-  if (isSupportSection(screen)) return <SupportDetailScreen key={screen} screen={screen} />;
-  if (isServiceRoute(screen)) return <ServiceFlowScreen key={`${screen}:${params.id ?? ''}:${params.category ?? ''}`} screen={screen} />;
-  if (isT124Route(screen)) return <SupportFlowScreen key={`${screen}:${params.id ?? ''}:${params.mode ?? ''}`} screen={screen} />;
-  return <FlowContent key={`${screen}:${params.id ?? ''}:${params.category ?? ''}`} screen={screen} id={params.id} category={params.category} />;
+  if (!data.preview && ['complaints','warranty-list','complaint-detail','warranty-detail'].includes(screen)) return <ConnectedCases kind={screen.startsWith('complaint')?'complaint':'warranty'} id={screen.endsWith('detail')?params.id:undefined}/>;
+  if(!data.preview&&(screen==='notifications'||screen==='notification'))return <ConnectedNotifications id={screen==='notification'?params.id:undefined}/>;
+  if(!data.preview&&(screen==='complaint-new'||screen==='warranty-new'))return <ConnectedCaseForm key={data.accountId+':'+screen+':'+params.id} kind={screen==='warranty-new'?'warranty':'complaint'} initialId={params.id}/>;
+  if(!data.preview&&(screen==='cancel'||screen==='completion'||screen==='incomplete')&&typeof params.id==='string')return <ConnectedRequestActions key={data.accountId+':'+params.id} id={params.id}/>;
+
+  if(!data.preview&&screen==='write')return <ConnectedGeneralSupport key={data.accountId} topic={params.topic}/>;
+  if(!data.preview&&['extra','extra-detail','extra-result'].includes(screen))return <ConnectedAdditionalCosts key={data.accountId+':'+params.id} initialId={params.id}/>;
+  if (isStatusRoute(screen)) return <StatusScreen screen={screen} id={params.id} />;
+  if (screen === 'profile') return <SupportProfileScreen key={data.accountId??'preview'} />;
+  if (isSupportSection(screen)) return <SupportDetailScreen key={(data.accountId??'preview')+':'+screen} screen={screen} />;
+  if (isServiceRoute(screen)) return <ServiceFlowScreen key={`${data.accountId}:${screen}:${params.id ?? ''}:${params.category ?? ''}`} screen={screen} />;
+  if (isT124Route(screen)) return <SupportFlowScreen key={`${data.accountId}:${screen}:${params.id ?? ''}:${params.mode ?? ''}`} screen={screen} />;
+  return <FlowContent key={`${data.accountId}:${screen}:${params.id ?? ''}:${params.category ?? ''}`} screen={screen} id={params.id} category={params.category} />;
 }
 function FlowContent({ screen, id, category: categoryId }: { screen: FlowScreen; id?: string; category?: string }) {
   const data = useCustomer(), [filter, setFilter] = useState('Tümü'), [selected, setSelected] = useState(''), [description, setDescription] = useState(''), [rating, setRating] = useState(0), [sheet, setSheet] = useState(false);
@@ -47,7 +62,7 @@ function FlowContent({ screen, id, category: categoryId }: { screen: FlowScreen;
   if (screen === 'addresses') return page('Adreslerim', <><EmptyState title="Adres bilgileri henüz bağlı değil" detail="Kayıtlı adreslerinizi göstermek için sahiplik denetimli mobil adres API’si gerekli." icon="pin" /><Button label="Adres Ekle" icon="plus" onPress={() => go('address')} /></>);
   if (screen === 'payment-methods') return page('Ödeme Yöntemlerim', <><EmptyState title="Güvenli ödeme yöntemleri" detail="Kart kaydetme ve kayıtlı kart işlemleri, sağlayıcının güvenli mobil altyapısı bağlandıktan sonra açılacak." icon="card" /><Blocked text="Bu uygulamada kart numarası veya güvenlik kodu saklanmaz. Şu anda kart eklenemez." /><Button label="Kart Ekle" disabled /></>);
   if (screen === 'notification-settings') return page('Bildirim Ayarları', <><Card><Heading>Hizmet bildirimleri</Heading><Body>Talep durumları ve sistem bilgilendirmeleri.</Body><Blocked text="Push izinleri ve cihaz kaydı henüz etkin değil. Cihaz ayarı değiştirilmiyor." /><Button label="Bildirim İzni Ver" disabled /></Card></>);
-  if (screen === 'security') return page('Güvenlik', <><Card><Icon name="lock" color={c.copperText} size={36} /><Heading>Hesabınızın güvenliği</Heading><Body>Oturum bilgileri cihazın güvenli depolamasında tutulur. Mobil oturumlar web çerezlerinden bağımsızdır.</Body></Card><MenuRow label="Şifre yenileme" icon="lock" onPress={() => go('recover')} /><Blocked text="Sunucudaki aktif oturum denetimi kurulmadan korumalı verilere erişim açılmaz. MFA veya yeni güvenlik ayarı varmış gibi gösterilmez." /></>);
+  if (screen === 'security') return page('Güvenlik', <><Card><Icon name="lock" color={c.copperText} size={36} /><Heading>Hesabınızın güvenliği</Heading><Body>Oturum bilgileri cihazın güvenli depolamasında tutulur. Mobil oturumlar web çerezlerinden bağımsızdır.</Body></Card><MenuRow label="Şifre yenileme" icon="lock" onPress={() => go('recover')} />{!data.preview?<MenuRow label="Hesap kapatma / silme talebi" icon="lock" onPress={()=>router.push('/profile/closure-request')}/>:null}<Blocked text="Sunucudaki aktif oturum denetimi kurulmadan korumalı verilere erişim açılmaz. MFA veya yeni güvenlik ayarı varmış gibi gösterilmez." /></>);
   if (screen === 'about') return page('Uygulama Hakkında', <>
     <Heading>Yaşam alanınız için HizmetPey</Heading><Body>HizmetPey, müşterilerin hizmet seçimini ve hizmet verenlerle yürütülen süreci tek bir yerden takip etmesini amaçlar.</Body>
     {[
@@ -112,7 +127,7 @@ function FlowContent({ screen, id, category: categoryId }: { screen: FlowScreen;
   }
   if (screen === 'cancel') return <RequestBrandPage title="İptal İşlemi" compact><CancelRequestSummary request={request?.id === id ? request : undefined} /><Heading>İptal koşulları</Heading><Blocked text="Sunucudan doğrulanmış güncel iptal uygunluğu, kesinti ve provizyon sonucu gerekli. İstemcide zaman veya kesinti hesaplanmaz." /><Button label="İptali Onayla" disabled /><Button label="Talep Detayına Dön" tone="outline" onPress={navigateRequest} /></RequestBrandPage>;
   if (screen === 'completion') return page('Hizmet Tamamlanma Onayı', <><View style={l.center}><Icon name="clipboard" size={60} color={c.copperText} /></View><CancelRequestSummary request={request} /><Heading>Hizmet tamamlandı mı?</Heading><View style={l.decisions}><View style={s.flex}><Button label="EVET — Tamamlandı" tone="green" disabled={!data.preview} onPress={() => go('rating', request ? { id: request.id } : {})} /></View><View style={s.flex}><Button label="HAYIR — Tamamlanmadı" tone="red" disabled={!data.preview} onPress={() => go('incomplete', request ? { id: request.id } : {})} /></View></View><Blocked text={data.preview ? 'Bu düğmeler yalnız ekran akışını gösterir. Karar gönderilmez, tahsilat tetiklenmez.' : 'Karar için iş kimliği, bildirim sürümü ve idempotency anahtarıyla yetkili mobil endpoint gerekli.'} /></>);
-  if (screen === 'rating') return page('Hizmeti Değerlendir', <><View style={l.center}><Icon name="star" size={60} color={c.copperText} /></View><Heading>Deneyiminiz bizim için önemli</Heading><Body>Hizmet vereni değerlendirin.</Body><Card><View style={[s.row, { justifyContent: 'space-between' }]}>{[1, 2, 3, 4, 5].map(value => <Pressable key={value} accessibilityRole="button" accessibilityLabel={`${value} yıldız`} accessibilityState={{ selected: value === rating }} onPress={() => setRating(value)} style={{ minWidth: 44, minHeight: 48, justifyContent: 'center', alignItems: 'center' }}><Icon name="star" color={value <= rating ? c.copperText : '#8A99A7'} size={30} /></Pressable>)}</View></Card><Field label="Yorumunuz (isteğe bağlı)" multiline value={description} onChangeText={setDescription} /><Blocked /><Button label="Değerlendirmeyi Gönder" disabled /><Button label="Daha Sonra" tone="outline" onPress={navigateRequest} /></>);
+  if (screen === 'rating') return page('Hizmeti Değerlendir', <><View style={l.center}><Icon name="star" size={60} color={c.copperText} /></View><Heading>Deneyiminiz bizim için önemli</Heading><Body>Hizmet vereni değerlendirin.</Body><Card><View style={[s.row, { justifyContent: 'space-between' }]}>{[1, 2, 3, 4, 5].map(value => <Pressable key={value} accessibilityRole="button" accessibilityLabel={`${value} yıldız`} accessibilityState={{ selected: value === rating }} onPress={() => setRating(value)} style={{ minWidth: 44, minHeight: 48, justifyContent: 'center', alignItems: 'center' }}><Icon name="star" color={value <= rating ? c.copperText : '#8A99A7'} size={30} /></Pressable>)}</View></Card><Field label="Yorumunuz (isteğe bağlı)" multiline value={description} onChangeText={setDescription} /><Blocked text="Onaylı değerlendirme kayıt sözleşmesi doğrulanmadı. Değerlendirme gönderimi kapalı; özel puan veya yeni değerlendirme kaydı oluşturulmaz." /><Button label="Değerlendirmeyi Gönder" disabled /><Button label="Daha Sonra" tone="outline" onPress={navigateRequest} /></>);
   if (screen === 'extra' || screen === 'extra-detail') return page(screen === 'extra' ? 'Ek Maliyet Talebi' : 'Ek Maliyet Detayı', <><View style={l.center}><Icon name="plus" size={56} color={c.copperText} /></View><RequestSummary request={request} />{screen === 'extra' ? <><Body>Hizmet verenin ek işlem talebini, gerekçesi ve finansal etkisiyle birlikte inceleyebilirsiniz.</Body><Button label="Detayları İncele" onPress={() => go('extra-detail', request ? { id: request.id } : {})} /></> : <><Card><Heading>Ek Maliyet Gerekçesi</Heading><Body>Doğrulanmış sağlayıcı gerekçesi henüz alınmadı.</Body></Card><Card>{['Mevcut Tutar', 'Ek Maliyet Tutarı', 'Yeni Toplam Tutar'].map(label => <View key={label} style={[s.row, { justifyContent: 'space-between' }]}><Text style={[s.body, s.flex]}>{label}</Text><Text style={s.fieldLabel}>Doğrulanmadı</Text></View>)}</Card><View style={l.decisions}><View style={s.flex}><Button label="Onaylıyorum" tone="green" disabled /></View><View style={s.flex}><Button label="Onaylamıyorum" tone="red" disabled /></View></View><Blocked text="Geçerli ek maliyet sürümü, müşteri kararı ve finansal güvence sunucuda doğrulanmalıdır. Reddin sonucu hakkında varsayım yapılmaz." /></>}</>);
   if (['created', 'message-received', 'feedback-received', 'extra-result'].includes(screen)) {
     const title = ({ created: 'Talebiniz Oluşturuldu', 'message-received': 'Mesajınız Alındı', 'feedback-received': 'Geri Bildiriminiz Alındı', 'extra-result': 'Kararınız Alındı' } as Record<string, string>)[screen];

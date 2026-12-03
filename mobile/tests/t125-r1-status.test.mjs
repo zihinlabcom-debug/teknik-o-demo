@@ -19,6 +19,7 @@ function renderStatus(screen, preview = true) {
     './design': { Icon: () => null, PreviewRibbon: () => 'SENTETİK VERİ' }, './context': { useCustomer: () => ({ preview }) },
     './t124-hero': { T124HeroBackground: () => null }, './t124-hero-presentation': { heroPalette: Object.fromEntries(['blue', 'deep', 'copper', 'copperLight'].map(k => [k, { value: '#12375D' }])) },
     './status-presentation': { statusContent, statusDestination, statusRetryAvailable },
+    './use-request-status':{useRequestStatus:()=>({override:null,canRefresh:false,refresh(){}})},
   };
   const module = { exports: {} }, source = readFileSync(new URL('../apps/customer/src/status-screen.tsx', import.meta.url), 'utf8');
   const js = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;

@@ -1,0 +1,26 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {ActivityIndicator,Pressable,Text,TextInput,View} from 'react-native';
+import {randomUUID} from 'expo-crypto';
+import {parseCaseQuestion,type CaseQuestion} from '../../contracts/src/case-inbox';
+import {useSession} from './index';
+const field={padding:14,borderWidth:1,borderColor:'#CBD5DF',borderRadius:12};
+export function CaseQuestionForm({id}:{id:string}){
+ const session=useSession(),owner=session.account?.id??'',scope=owner+':'+id,current=useRef(scope);current.current=scope;
+ const [stored,setStored]=useState<{scope:string;question:CaseQuestion}|null>(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[saved,setSaved]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0);
+ const intent=useRef<{scope:string;key:string;text:string}|null>(null),pending=useRef(false),abort=useRef(new AbortController());
+ useEffect(()=>{const controller=new AbortController();abort.current=controller;pending.current=false;setBusy(false);setStored(null);setError('');if(!owner||session.state!=='ready')return()=>controller.abort();void session.caseQuestion(id,controller.signal).then(raw=>{if(!raw||typeof raw!=='object'||!('ownerId'in raw)||raw.ownerId!==owner||!('question'in raw))throw Error('invalid_question');const question=parseCaseQuestion(raw.question);if(question.id!==id)throw Error('wrong_question');if(!controller.signal.aborted&&current.current===scope)setStored({scope,question})}).catch(()=>{if(!controller.signal.aborted&&current.current===scope)setError('Bilgi talebi bulunamadı veya erişim doğrulanamadı.')});return()=>controller.abort()},[scope,owner,id,session.state,session.caseQuestion,revision]);
+ const question=stored?.scope===scope&&session.state==='ready'?stored.question:null;
+ async function submit(check=false){const controller=abort.current;if(!question||!owner||current.current!==scope||pending.current||controller.signal.aborted||saved)return;
+  if(!check&&!intent.current){if(question.closed||question.response||text.trim().length<10||text.trim().length>2000)return;intent.current={scope,key:randomUUID(),text:text.trim()}}
+  const value=intent.current;if(!value||value.scope!==scope||!check&&uncertain)return;pending.current=true;setBusy(true);setError('');
+  try{const raw=check?await session.caseResponseStatus(id,value.key,controller.signal):await session.respondCaseQuestion(id,{key:value.key,text:value.text},controller.signal);
+   if(!raw||typeof raw!=='object'||!('ownerId'in raw)||raw.ownerId!==owner||!('questionId'in raw)||raw.questionId!==id||!('key'in raw)||raw.key!==value.key)throw Error('wrong_receipt');
+   if(check&&'found'in raw&&raw.found===false){if(!controller.signal.aborted&&current.current===scope){setUncertain(false);setError('Yanıtınız henüz bulunamadı. Aynı yanıtı yeniden gönderebilirsiniz.')}return}
+   if(!('saved'in raw)||raw.saved!==true||!('text'in raw)||raw.text!==value.text||!('createdAt'in raw)||typeof raw.createdAt!=='string'||!Number.isFinite(Date.parse(raw.createdAt)))throw Error('response_unconfirmed');
+   if(!controller.signal.aborted&&current.current===scope){setSaved(true);setUncertain(false);setText('')}
+  }catch{if(!controller.signal.aborted&&current.current===scope){setUncertain(true);setError('Yanıt kaydı doğrulanamadı. Yeni bir yanıt göndermeden önce mevcut kaydı kontrol edin; başvuru durumu değişmiş olabilir.')}}
+  finally{if(!controller.signal.aborted&&current.current===scope){pending.current=false;setBusy(false)}}
+ }
+ const button=(title:string,disabled:boolean,press:()=>void)=><Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={press} style={[field,{opacity:disabled?.5:1}]}><Text>{title}</Text></Pressable>;
+ return <View style={{gap:14}}><Text style={{fontSize:22,fontWeight:'700'}}>Başvuru Bilgi Talebi</Text>{error?<Text accessibilityRole="alert">{error}</Text>:null}{!question&&!error?<ActivityIndicator accessibilityLabel="Bilgi talebi doğrulanıyor"/>:null}{question?<><Text>{question.message}</Text><Text>{new Date(question.createdAt).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</Text>{question.response?<View style={field}><Text style={{fontWeight:'700'}}>Mevcut Yanıtınız</Text><Text>{question.response.text}</Text><Text>{new Date(question.response.createdAt).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</Text></View>:saved?<Text accessibilityRole="alert">Yanıtınızın kaydı sunucuda doğrulandı. Başvuru kararı veya finansal sonuç anlamına gelmez.</Text>:question.closed?<Text>Başvurunun incelemesi kapalı; yeni yanıt gönderilemez.</Text>:<><Text>Yanıtınız mevcut başvurunun incelemesine eklenir.10–2000 karakter kullanın.</Text><TextInput accessibilityLabel="Başvuru bilgi talebine yanıtınız" multiline maxLength={2000} value={text} onChangeText={setText} editable={!busy&&!intent.current} style={field}/>{button(busy?'Doğrulanıyor…':intent.current?'Aynı Yanıtı Tekrar Gönder':'Yanıtı Gönder',busy||uncertain||(!intent.current&&text.trim().length<10),()=>void submit())}{intent.current?button('Mevcut Yanıt Kaydını Kontrol Et',busy,()=>void submit(true)):null}</>}{button('Bilgi Talebini Yenile',busy,()=>setRevision(old=>old+1))}</>:null}</View>;
+}

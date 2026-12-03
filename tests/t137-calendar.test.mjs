@@ -1,0 +1,12 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';import ts from 'typescript';
+function helper(actor,db){class MobileError extends Error{constructor(status,code){super(code);this.status=status}}const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../apps/technician/src/lib/mobile-calendar.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,require:name=>({'server-only':{},'./account-supabase':{adminSupabase:()=>db},'../../../../src/lib/mobile-principal':{MobileError,mobileAccount:()=>actor}}[name])});return exports.readOwnCalendar}
+test('Calendar never queries outside verified technician scope [mock]',async()=>{for(const actor of [null,{id:'A',role:'customer'}])await assert.rejects(helper(actor,{from(){throw Error('must not query')}})(),e=>e.status===403)});
+test('Calendar derives appointment IDs exclusively from owner-filtered active jobs, limits and reports truncation [mock]',async()=>{
+ const jobs=Array.from({length:51},(_,i)=>({id:'job-'+i})),events=[];
+ const db={from(table){const filters=[];return {select(fields){events.push([table,fields]);return this},eq(k,v){filters.push([k,v]);return this},in(k,v){filters.push([k,[...v]]);return this},order(){return this},async limit(n){if(table==='service_jobs'){assert.equal(n,51);assert.deepEqual(filters,[['technician_id','A'],['status',['assigned','in_progress']]]);return {data:jobs,error:null}}assert.equal(n,101);assert.deepEqual(filters,[['job_id',jobs.slice(0,50).map(x=>x.id)],['status',['scheduled','confirmed']]]);return {data:[{id:'appointment',job_id:'job-0',status:'scheduled',starts_at:'2026-11-15T10:00:00Z',ends_at:null,private:'discard'}],error:null}}}}};
+ const value=await helper({id:'A',role:'technician'},db)();assert.equal(value.scope,'recent_active_jobs');assert.equal(value.truncated,true);assert.equal(value.appointments[0].jobId,'job-0');assert.equal(value.appointments[0].private,undefined);assert.equal(events.length,2);
+});
+test('Calendar empty and infrastructure error are distinct [mock]',async()=>{
+ const db=error=>({from(){return {select(){return this},eq(){return this},in(){return this},order(){return this},async limit(){return {data:[],error}}}}});
+ assert.equal((await helper({id:'A',role:'technician'},db(null))()).appointments.length,0);await assert.rejects(helper({id:'A',role:'technician'},db({message:'private'}))(),e=>e.status===503&&e.message==='calendar_unavailable');
+});
