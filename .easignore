@@ -1,0 +1,74 @@
+# Version-control metadata must never be uploaded to EAS.
+.git
+.git/
+
+# Installed dependencies and package-manager caches.
+**/node_modules/
+/.pnp
+.pnp.*
+/.yarn/*
+!/.yarn/patches
+!/.yarn/plugins
+!/.yarn/releases
+!/.yarn/versions
+
+# Local Expo, framework, compiler, and build output.
+**/.expo/
+**/.next/
+**/dist/
+**/out/
+**/build/
+**/coverage/
+/.cache/
+**/.cache/
+/.turbo/
+**/.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local reports and generated test artifacts are not build inputs.
+/output/
+/test-results/
+
+# Environment files and local service metadata.
+.env*
+**/.vercel/
+**/supabase/.branches/
+**/supabase/.temp/
+**/supabase/.env.keys
+**/supabase/.env.local
+**/supabase/.env.*.local
+**/supabase/config.toml
+
+# Credential handoff and local account records.
+credentials.json
+test-accounts.json
+*credential-handoff*
+*password-handoff*
+
+# Signing keys, certificates, provisioning profiles, and provider files.
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.cer
+*.der
+*.jks
+*.keystore
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+
+# Logs, temporary files, and machine-specific editor/OS state.
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+**/.idea/
+**/.vscode/
