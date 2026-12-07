@@ -9,7 +9,7 @@ import { secureStorage } from './secure-storage';
 export { isolation } from './isolation';
 export { signInWithGoogle } from './oauth';
 export { createPasswordRecovery } from './recovery';
-export { useURL as useAuthCallbackUrl } from 'expo-linking';
+export { useLinkingURL as useAuthCallbackUrl } from 'expo-linking';
 export function createMobileAuth(role: 'customer' | 'technician') {
     const url = process.env.EXPO_PUBLIC_SUPABASE_URL, key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
     if (url !== 'https://ysbaycbflopdmzwfhhnc.supabase.co' || !key || !/^sb_publishable_[A-Za-z0-9_-]{20,}$/.test(key))
