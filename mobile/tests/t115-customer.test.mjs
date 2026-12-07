@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { IOSConfig } from 'expo/config-plugins';
 import { tabs, supportMenu, profileMenu, contactTopics, previewAllowed, capability, canCancel, parseRequests, parseCategories, previewRequests, isFlowScreen, catalog } from '../apps/customer/src/model.ts';
 const source = name => readFileSync(new URL('../apps/customer/' + name, import.meta.url), 'utf8');
 test('Four locked main tabs; no profile/notification tab', () => {
@@ -55,6 +56,27 @@ test('The approved source logo is byte-identical and config uses only this asset
   assert.ok(source('app.config.ts').includes("icon: './assets/icon-r1.png'"));
   assert.ok(source('app.config.ts').includes("image: './assets/brand-transparent.png'"));
   assert.ok(source('src/assets.ts').includes("require('../assets/brand-original.png')"));
+});
+test('Native technical name is ASCII-stable while platform display names stay branded', async () => {
+  const previousPlatform = process.env.EAS_BUILD_PLATFORM;
+  try {
+    delete process.env.EAS_BUILD_PLATFORM;
+    const withoutPlatform = (await import(new URL('../apps/customer/app.config.ts?platform=unset', import.meta.url))).default.expo;
+    process.env.EAS_BUILD_PLATFORM = 'ios';
+    const withIosPlatform = (await import(new URL('../apps/customer/app.config.ts?platform=ios', import.meta.url))).default.expo;
+
+    for (const config of [withoutPlatform, withIosPlatform]) {
+      assert.equal(config.name, 'HizmetPey Musteri');
+      assert.equal(IOSConfig.XcodeUtils.sanitizedName(config.name), 'HizmetPeyMusteri');
+      assert.equal(config.ios.infoPlist.CFBundleDisplayName, 'HizmetPey — Müşteri');
+      assert.equal(config.ios.bundleIdentifier, 'com.hizmetpey.musteri');
+      assert.equal(config.android.package, 'com.hizmetpey.customer.development');
+      assert.equal(config.extra.eas.projectId, '50bc1ccd-c593-4ec4-a5a8-0efb2c38460b');
+    }
+  } finally {
+    if (previousPlatform === undefined) delete process.env.EAS_BUILD_PLATFORM;
+    else process.env.EAS_BUILD_PLATFORM = previousPlatform;
+  }
 });
 test('Offline preview has no Auth mount; late reads are abortable and principal-bound', () => {
   const context = source('src/context.tsx');
