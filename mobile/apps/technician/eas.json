@@ -28,6 +28,21 @@
       "ios": {
         "simulator": false
       }
+    },
+    "testflight": {
+      "distribution": "store",
+      "environment": "preview",
+      "node": "22.23.3",
+      "ios": {
+        "simulator": false
+      }
+    }
+  },
+  "submit": {
+    "testflight": {
+      "ios": {
+        "ascAppId": "6843961983"
+      }
     }
   }
 }
