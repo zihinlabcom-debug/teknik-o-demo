@@ -3,10 +3,10 @@ import {useNotificationPreferences} from '../../../packages/ui/src/use-notificat
 import React, { useCallback, useState, useEffect, useRef, type ReactNode } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Switch, Modal, Platform, StatusBar, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
+import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import appConfig from '../app.config';
 import { homeBrandSymbol, homeBrandWordmark } from './assets';
 import { useCustomer } from './context';
 import { profileWrite, defaultFirst } from './profile-policy';
@@ -111,7 +111,7 @@ export function SupportDetailScreen({ screen }: { screen: SupportSection }) {
     {screen === 'payment-methods' && <><Row label="Kayıtlı Kartlar" icon="card" detail="Henüz kullanıma açık değil" /><View style={l.paymentAction}><Action label="Yeni Kart Ekle" icon="plus" outline disabled /></View></>}
     {screen === 'notification-settings' && <><View style={l.group}>{notificationOptions.filter(item=>item.key!=='campaigns').map(item => <Row key={item.key} label={item.label} detail={item.detail} icon={item.key === 'system' ? 'info' : item.icon} trailing={<View style={l.switchTouch}><Switch accessibilityLabel={item.label} value={data.preview?preferences[item.key]:notification.values[item.key]} disabled={!data.preview&&(!notification.ready||notification.busy)} onValueChange={value => data.preview?setPreferences(current => ({ ...current, [item.key]: value })):notification.change(item.key,value)} trackColor={{ false: '#B0BDCA', true: '#167346' }} thumbColor="#FFFFFF" /></View>} />)}</View>{!data.preview&&notification.error?<Info>{notification.error}</Info>:null}{!data.preview&&notification.message?<Info>{notification.message}</Info>:null}{!data.preview?<Action label="Tercihleri Yenile" outline onPress={notification.reload}/>:null}{!data.preview?<Action label="Tercihleri Kaydet" disabled={!notification.ready||notification.busy} onPress={()=>void notification.save()}/>:null}</>}
     {screen === 'security' && <><View style={l.group}><Row label="Şifre Değiştir" detail="Şifre yenileme" icon="lock" onPress={() => go('recover')} /><Row label="İki Aşamalı Doğrulama" detail="Henüz kullanılamıyor" icon="shield" trailing={<View style={l.switchTouch}><Switch accessibilityLabel="İki Aşamalı Doğrulama" disabled value={false} /></View>} /><Row label="Telefon Doğrulaması" detail="Durumu görüntüle" icon="phone" onPress={!preview?()=>router.push('/profile/phone'):undefined} /><Row label="E-posta Doğrulaması" detail="Durumu görüntüle" icon="mail" onPress={!preview?()=>router.push('/profile/security'):undefined} /></View></>}
-    {screen === 'about' && <><View style={l.aboutBrand}><Brand stacked /><Text style={l.aboutDescription}>Müşteri Uygulaması</Text><Text style={l.version}>Sürüm {appConfig.expo.version}</Text></View><View style={l.group}>{([['Kullanım Koşulları','clipboard','terms'],['Gizlilik Politikası','shield','privacy'],['Açık Kaynak Lisansları','info','licenses']] as const).map(([label,icon,kind])=><Row key={kind} label={label} icon={icon} detail={kind==='licenses'?'Kilitli bağımlılık lisans kimlikleri':'Sunucudaki güncel sürümü aç'} onPress={()=>setLegal(kind)}/>)}</View></>}
+    {screen === 'about' && <><View style={l.aboutBrand}><Brand stacked /><Text style={l.aboutDescription}>Müşteri Uygulaması</Text><Text style={l.version}>Sürüm {Constants.expoConfig?.version ?? '0.0.1'}</Text></View><View style={l.group}>{([['Kullanım Koşulları','clipboard','terms'],['Gizlilik Politikası','shield','privacy'],['Açık Kaynak Lisansları','info','licenses']] as const).map(([label,icon,kind])=><Row key={kind} label={label} icon={icon} detail={kind==='licenses'?'Kilitli bağımlılık lisans kimlikleri':'Sunucudaki güncel sürümü aç'} onPress={()=>setLegal(kind)}/>)}</View></>}
     {legal?<LegalDocument key={(data.accountId??'anonymous')+':'+legal} kind={legal} enabled={!data.preview} onClose={()=>setLegal(null)}/>:null}
   </Shell>;
 }

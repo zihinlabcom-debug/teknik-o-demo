@@ -53,6 +53,9 @@ test('Profile-only presentation keeps shared brand, security and existing suppor
   for (const screen of ['complaints', 'warranty', 'contact']) assert.ok(view.includes(`screen: '${screen}'`));
   assert.match(view, /homeBrandSymbol, homeBrandWordmark/);
   assert.match(view, /StatusBar\.popStackEntry/);
+  assert.match(view, /import Constants from 'expo-constants'/);
+  assert.match(view, /Constants\.expoConfig\?\.version \?\? '0\.0\.1'/);
+  assert.doesNotMatch(view, /from ['"]\.\.\/app\.config['"]/);
 });
 
 test('The actual screen omits all sample identity/address/cards outside development preview', () => {
@@ -74,7 +77,7 @@ test('The actual screen omits all sample identity/address/cards outside developm
       react: React, 'react-native': native, 'expo-image': { Image: () => null },
       'expo-linear-gradient': { LinearGradient: Block }, 'expo-router': { router: {}, useFocusEffect: () => {} },
       'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 47, bottom: 34 }) },
-      '../app.config': { default: { expo: { version: '0.0.1' } }, __esModule: true }, './assets': {},
+      'expo-constants': { default: { expoConfig: { version: '0.0.1' } }, __esModule: true }, './assets': {},
       './profile-policy':{profileWrite,defaultFirst}, './context': { useCustomer: () => context }, './design': { c: {}, Icon: () => null, Button: ({ label }) => React.createElement('button', null, label) },
       './compact-hero': { CompactHero: ({title}) => React.createElement('header',null,title) }, './support-hero': { SupportHero: () => null }, './t124-hero': { T124HeroBackground: () => null, HeroIllustration: () => null }, './t124-hero-presentation': { supportHeroKind: () => undefined }, './support-icons': { SupportIcon: () => null },
       './support-presentation': { supportSections, notificationOptions: [], initialNotificationPreferences, supportPreview },
