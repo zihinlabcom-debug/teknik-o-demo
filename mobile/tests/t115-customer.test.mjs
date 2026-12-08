@@ -50,10 +50,10 @@ test('Preview identifiers cannot pass as real API request identifiers', () => {
   for (const row of b) assert.throws(() => parseRequests([row]), /invalid_request/);
 });
 test('Dynamic route allowlist rejects unknown screen names', () => { assert.equal(isFlowScreen('profile'), true); for (const bad of ['admin', '../admin', 'finance', '']) assert.equal(isFlowScreen(bad), false); });
-test('The approved source logo is byte-identical and config uses only this asset', () => {
+test('The approved source logo is byte-identical and native config keeps branding assets separated', () => {
   const bytes = readFileSync(new URL('../apps/customer/assets/brand-original.png', import.meta.url));
   assert.equal(createHash('sha256').update(bytes).digest('hex'), '0fcb6062b5ddfbe00daffa539b0cebee63618baa1a6bd239601a61c22493819c');
-  assert.ok(source('app.config.ts').includes("icon: './assets/icon-r1.png'"));
+  assert.ok(source('app.config.ts').includes("icon: './assets/app-icon.png'"));
   assert.ok(source('app.config.ts').includes("image: './assets/brand-transparent.png'"));
   assert.ok(source('src/assets.ts').includes("require('../assets/brand-original.png')"));
 });
