@@ -1,7 +1,7 @@
 import 'server-only';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {t100Rpc,type T100Db} from './t100-rpc';
-import {processT100Finalization,processT103Finalization} from './t100-finance-server';
+import {processT100Finalization,processT103Finalization,processT142AdditionalFinanceAction} from './t100-finance-server';
 export type T100ProcessingOutcome={state:string;code?:string};
 function outcome(value:unknown):T100ProcessingOutcome{if(typeof value==='string')return {state:value};if(value&&typeof value==='object'&&typeof (value as T100ProcessingOutcome).state==='string')return value as T100ProcessingOutcome;throw new Error('processing_failed');}
 export async function processRequestFinalization(db:SupabaseClient,requestId:string):Promise<T100ProcessingOutcome>{
@@ -20,14 +20,32 @@ export async function processRequestFinalization(db:SupabaseClient,requestId:str
 }
 export async function runT100Tick(db:SupabaseClient){
  const rpc=db as unknown as T100Db;
- await t100Rpc(rpc,'t100_expire_finance_reservations',{});await t100Rpc(rpc,'t100_completion_tick',{p_limit:50});
+  await t100Rpc(rpc,'t100_expire_finance_reservations',{});
+  await t100Rpc(rpc,'t142_expire_additional_finance_reservations',{});
+  await t100Rpc(rpc,'t142_additional_review_tick',{p_limit:50});
+  await t100Rpc(rpc,'t142_reconcile_additional_finance_actions',{});
+  await t100Rpc(rpc,'t100_completion_tick',{p_limit:50});
  const queue=await t100Rpc(rpc,'t100_pending_finance_queue',{p_limit:50});if(!Array.isArray(queue))throw new Error('t100_queue_read_failed');
- const result={checked:queue.length,verified:0,pending:0,unknown:0,blocked:0,failed:0,executionDisabled:0,errors:0,deferred:0,unresolved:0};
+  const additionalQueueValue=await t100Rpc(rpc,'t142_pending_additional_finance_queue',{p_limit:50});
+  // `0` is retained only for older isolated RPC test doubles; a real missing RPC throws above.
+  const additionalQueue=additionalQueueValue===0?[]:additionalQueueValue;
+  if(!Array.isArray(additionalQueue))throw new Error('t142_queue_read_failed');
+  const result={checked:queue.length,additionalChecked:additionalQueue.length,verified:0,pending:0,unknown:0,blocked:0,failed:0,executionDisabled:0,errors:0,deferred:0,unresolved:0};
  for(const row of queue){let code:string|null=null;
   try{const value=await processRequestFinalization(db,String(row.service_request_id));
    if(value.state==='verified')result.verified++;else if(value.state==='unknown')result.unknown++;else if(value.state==='failed')result.failed++;else if(value.state==='blocked'){result.blocked++;code=value.code??'provider_state_unavailable';}else if(value.state==='execution_disabled'){result.executionDisabled++;code='execution_disabled';}else result.pending++;
   }catch{result.errors++;code='processing_failed';}
   if(code){try{await t100Rpc(rpc,'t100_defer_finalization',{p_id:row.id,p_code:code});result.deferred++;}catch{result.errors++;}}
  }
- result.unresolved=result.checked-result.verified;return result;
+  for(const row of additionalQueue){
+   try{
+    const value=await processT142AdditionalFinanceAction(rpc,String(row.id),String(row.provider));
+    if(value.state==='execution_disabled')result.executionDisabled++;
+    else if(value.state==='unknown')result.unknown++;
+    else if(value.state==='requires_review')result.blocked++;
+    else if(['awaiting_additional_authorization','resolved_customer_favour','resolved_partial_capture'].includes(value.state))result.verified++;
+    else result.pending++;
+   }catch{result.errors++;}
+  }
+  result.unresolved=result.checked+result.additionalChecked-result.verified;return result;
 }

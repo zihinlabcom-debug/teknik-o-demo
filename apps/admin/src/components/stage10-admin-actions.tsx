@@ -32,24 +32,35 @@ function Feedback({value,className=''}:{value:{text:string;error:boolean}|null;c
   return <p role={value.error?'alert':'status'} className={`text-sm ${value.error?'text-red-700':'text-emerald-700'} ${className}`}>{value.text}</p>;
 }
 
-export function AdditionalCostAdminAction({id,status,version}:{id:string;status:string;version:number}){
+type CostEvidence={id:string;original_file_name:string};
+type CostFinance={financeCaseId:string;financeState:string;reviewDeadline:string|null}|null;
+export function AdditionalCostAdminAction({id,status,version,finance,evidence}:{id:string;status:string;version:number;finance:CostFinance;evidence:CostEvidence[]}){
   const s=useSubmit();
   const fieldId=useId();
+  const [decision,setDecision]=useState<'void'|'partial_capture'>('void');
+  const [idempotencyKey]=useState(()=>crypto.randomUUID());
+  if(status==='customer_rejected'&&(!finance||finance.financeState!=='admin_review'))return <p className="mt-3 text-sm text-slate-600">Finans kararı bu kaydın güncel durumu nedeniyle kapalıdır.</p>;
+  if(status==='customer_rejected'&&!evidence.length)return <p role="alert" className="mt-3 text-sm font-semibold text-red-700">Tam iptal veya kısmi tahsilat için bu talebe bağlı en az bir kanıt yüklenmelidir.</p>;
   return <form action={form=>s.send(`/api/admin/stage10/additional-costs/${id}`,{
-    action:String(form.get('action')),reason:String(form.get('reason')),version,
+    action:String(form.get('action')),reason:String(form.get('reason')),version,caseId:finance?.financeCaseId,
+    evidenceIds:form.getAll('evidenceId').map(String),captureAmount:String(form.get('captureAmount')||''),idempotencyKey,
   })} aria-busy={s.busy} className="mt-3">
     <fieldset disabled={s.busy} className="grid gap-3 sm:grid-cols-2">
       <legend className="sr-only">Ek maliyet kararı</legend>
       <label htmlFor={`${fieldId}-reason`} className="grid gap-1 text-sm font-semibold text-slate-700">
         Gerekçe <span className="text-[#A94D18]">(zorunlu)</span>
-        <input id={`${fieldId}-reason`} name="reason" required minLength={10} maxLength={1000} className="rounded-xl border border-slate-300 p-2 font-normal text-slate-900"/>
+        <textarea id={`${fieldId}-reason`} name="reason" required minLength={status==='customer_rejected'?20:10} maxLength={status==='customer_rejected'?2000:1000} className="rounded-xl border border-slate-300 p-2 font-normal text-slate-900"/>
       </label>
       <label htmlFor={`${fieldId}-action`} className="grid gap-1 text-sm font-semibold text-slate-700">
         Karar
-        <select id={`${fieldId}-action`} name="action" className="rounded-xl border border-slate-300 p-2 font-normal text-slate-900">
-          {status==='pending_admin'?<><option value="approve">Admin onayı</option><option value="reject">Admin reddi</option></>:<><option value="continue">Önceki kapsamla devam</option><option value="cancel">Hizmeti iptal et</option></>}
+        <select id={`${fieldId}-action`} name="action" value={status==='customer_rejected'?decision:undefined} onChange={event=>status==='customer_rejected'&&setDecision(event.target.value as 'void'|'partial_capture')} className="rounded-xl border border-slate-300 p-2 font-normal text-slate-900">
+          {status==='pending_admin'?<><option value="approve">Admin onayı</option><option value="reject">Admin reddi</option></>:<><option value="void">İlk provizyonun tamamını iptal et</option><option value="partial_capture">Kanıtlanan iş kadar kısmi tahsilat</option></>}
         </select>
       </label>
+      {status==='customer_rejected'&&<>
+       {decision==='partial_capture'&&<label htmlFor={`${fieldId}-amount`} className="grid gap-1 text-sm font-semibold text-slate-700">Kısmi tahsilat (TRY)<input id={`${fieldId}-amount`} name="captureAmount" inputMode="decimal" required pattern="[0-9]+([,.][0-9]{1,2})?" className="rounded-xl border border-slate-300 p-2 font-normal text-slate-900"/></label>}
+       <fieldset className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:col-span-2"><legend className="px-1 text-sm font-semibold text-slate-700">Kararı destekleyen kanıtlar (zorunlu, en fazla 5)</legend>{evidence.map((item,index)=>{const evidenceId=`${fieldId}-evidence-${index}`;return <label htmlFor={evidenceId} key={item.id} className="flex items-center gap-2 text-sm"><input id={evidenceId} type="checkbox" name="evidenceId" value={item.id}/><span>{item.original_file_name}</span></label>;})}</fieldset>
+      </>}
       <button type="submit" className="rounded-xl bg-[#C86B32] px-4 py-2 text-sm font-bold text-white sm:col-span-2">Kararı kaydet</button>
     </fieldset>
     <Feedback value={s.feedback} className="mt-3"/>

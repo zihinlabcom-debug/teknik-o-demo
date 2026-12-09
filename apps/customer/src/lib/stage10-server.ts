@@ -3,6 +3,7 @@ import {adminSupabase} from './account-supabase';
 import {requireId,requireRole,failDb} from './operation-guard';
 import {OperationError} from './operation-error';
 import {removeUnlinkedEvidence,removeUploadedEvidence,uploadCaseEvidence} from './case-evidence';
+import {t142CostView,type T142AdditionalCostState} from '../../../../src/lib/t142-additional-cost-state';
 
 function text(value:unknown,min:number,max:number,label:string){
   if(typeof value!=='string'||value.trim().length<min||value.trim().length>max)throw new OperationError('invalid_input',400,`${label} ${min}-${max} karakter olmalıdır.`);
@@ -34,8 +35,11 @@ export async function customerStage10Overview(){
   ]);
   if(complaintResult.error)failDb(complaintResult.error,'Şikâyet kayıtları');if(warrantyResult.error)failDb(warrantyResult.error,'Garanti kayıtları');if(costResult.error)failDb(costResult.error,'Ek maliyet kayıtları');if(categoryResult.error)failDb(categoryResult.error,'Kategori kayıtları');
   const complaints=complaintResult.data,warranties=warrantyResult.data,costs=costResult.data,categories=categoryResult.data;
+  const costIds=(costs??[]).map(item=>item.id),financeResult=costIds.length?await db.from('t142_additional_cost_cases').select('id,additional_cost_id,state,decision,admin_deadline,action_amount,updated_at').in('additional_cost_id',costIds):{data:[],error:null};
+  if(financeResult.error)failDb(financeResult.error,'Ek maliyet finans durumları');
+  const financeByCost=new Map((financeResult.data??[]).map(row=>[row.additional_cost_id,t142CostView(row as T142AdditionalCostState)]));
   const categoryMap=new Map((categories??[]).map(item=>[item.id,item.name]));
-  return {requests:(requests??[]).map(item=>({...item,category_name:categoryMap.get(item.category_id)??'Hizmet'})),complaints:complaints??[],warranties:warranties??[],additionalCosts:costs??[]};
+  return {requests:(requests??[]).map(item=>({...item,category_name:categoryMap.get(item.category_id)??'Hizmet'})),complaints:complaints??[],warranties:warranties??[],additionalCosts:(costs??[]).map(cost=>({...cost,t142:financeByCost.get(cost.id)??null}))};
 }
 
 export async function createCustomerComplaint(input:{requestId:unknown;description:unknown;idempotencyKey:unknown;files:File[]}){

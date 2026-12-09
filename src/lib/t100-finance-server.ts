@@ -4,6 +4,7 @@ import {createIyzicoStage12Server} from '../../apps/customer/src/lib/finance/iyz
 import {stage12IyzicoOperationKeys} from '../../apps/customer/src/lib/finance/iyzico/iyzico-stage12-contract';
 import {canonicalTryAmount} from '../../apps/customer/src/lib/finance/iyzico/iyzico-money';
 type Claim={claimed:boolean;reservation:string;id:string;requestId:string;jobId:string;intentId:string;customerId:string;action:string;amount:string;intentStatus:string};
+type AdditionalClaim={claimed:boolean;reservation:string;id:string;jobId:string;intentId:string;customerId:string;provider:string;action:'capture_initial'|'cancel_initial'|'capture_partial'|'reconcile_capture';amount:string;originalOperationId?:string;state?:string};
 export async function processT100Finalization(db:T100Db,id:string,provider:string,ip='127.0.0.1'){
  if(provider==='fake')return t100Rpc(db,'t100_process_fake_finalization',{p_id:id});
  // New live/Sandbox execution stays opt-in. Local development never uses provider credentials implicitly.
@@ -84,4 +85,31 @@ export async function processT103Finalization(db:T100Db,id:string,provider:strin
   }
  }
  return {state};
+}
+
+/** Executes exactly one server-owned T142 mutation. Unknown results are never replayed. */
+export async function processT142AdditionalFinanceAction(db:T100Db,id:string,provider:string,ip='127.0.0.1'){
+ if(provider!=='iyzico'||process.env.T100_IYZICO_EXECUTION_ENABLED!=='true')return {state:'execution_disabled'};
+ const claim=await t100Rpc(db,'t142_claim_additional_finance_action',{p_id:id})as AdditionalClaim;
+ if(!claim.claimed)return {state:claim.state??'blocked'};
+ let operationId:string|null=null;
+ try{
+  const server=createIyzicoStage12Server(),scope=await server.intentScope(claim.intentId,claim.customerId);
+  const operation=claim.action==='cancel_initial'?'cancel':'capture';
+  operationId=claim.action==='reconcile_capture'?claim.originalOperationId??null:
+   stage12IyzicoOperationKeys(scope,operation,claim.action==='cancel_initial'?'terminal':`decision:${claim.id}`).operationId;
+  if(!operationId)throw new Error('t142_reconciliation_identity_missing');
+  if(claim.action!=='reconcile_capture')await t100Rpc(db,'t142_bind_additional_finance_operation',{p_id:id,p_reservation:claim.reservation,p_operation_id:operationId});
+  const result=claim.action==='reconcile_capture'
+   ?await server.reconcile(claim.intentId,claim.customerId,operationId)
+   :claim.action==='cancel_initial'
+   ?await server.cancel(claim.intentId,claim.customerId,{ip,reason:'BUYER_REQUEST',description:'T142 rejected additional-cost authorization release'})
+   :await server.captureDecision(claim.intentId,claim.customerId,{decisionId:claim.id,amount:canonicalTryAmount(claim.amount),ip});
+  if(result.result.operationId!==operationId)throw new Error('t142_provider_identity_mismatch');
+  const state=await t100Rpc(db,'t142_record_additional_finance_result',{p_id:id,p_reservation:claim.reservation,p_operation_id:operationId,p_outcome:result.coreApplied?result.result.outcome:'unknown'});
+  return {state:String(state)};
+ }catch{
+  if(operationId)await t100Rpc(db,'t142_record_additional_finance_result',{p_id:id,p_reservation:claim.reservation,p_operation_id:operationId,p_outcome:'unknown'}).catch(()=>undefined);
+  return {state:'unknown'};
+ }
 }

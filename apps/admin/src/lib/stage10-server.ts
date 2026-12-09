@@ -3,9 +3,12 @@ import {adminSupabase} from './account-supabase';
 import {requireId,requireRole,failDb} from '../../../../src/lib/operation-guard';
 import {OperationError} from '../../../../src/lib/operation-error';
 import {complaintPageRange,finalizeComplaintPage} from './stage10-pagination';
+import {t142CostView,type T142AdditionalCostState} from '../../../../src/lib/t142-additional-cost-state';
 
 function valueText(value:unknown,min:number,max:number,label:string){if(typeof value!=='string'||value.trim().length<min||value.trim().length>max)throw new OperationError('invalid_input',400,`${label} ${min}-${max} karakter olmalıdır.`);return value.trim();}
 function version(value:unknown){const n=Number(value);if(!Number.isInteger(n)||n<1)throw new OperationError('invalid_version',400,'Geçersiz sürüm.');return n;}
+function evidenceIds(value:unknown){if(!Array.isArray(value)||value.length<1||value.length>5||new Set(value).size!==value.length||value.some(id=>typeof id!=='string'))throw new OperationError('invalid_evidence',400,'Karar için 1-5 kanıt seçin.');for(const id of value)requireId(id);return value as string[];}
+function captureAmount(value:unknown){if(typeof value!=='string'||!/^[0-9]{1,9}([.,][0-9]{1,2})?$/.test(value))throw new OperationError('invalid_amount',400,'Geçerli bir kısmi tahsilat tutarı girin.');const amount=Number(value.replace(',','.'));if(!Number.isFinite(amount)||amount<=0)throw new OperationError('invalid_amount',400,'Geçerli bir kısmi tahsilat tutarı girin.');return amount;}
 function failStage10Db(error:{message?:string}|null,context:string):never{const raw=error?.message??'';if(/forbidden|active admin required|access denied|not related|not assigned/i.test(raw))throw new OperationError('forbidden',403,'Bu işlem için yetkiniz yok.');if(/not found/i.test(raw))throw new OperationError('not_found',404,'Kayıt bulunamadı.');if(/T111|conflict|already|closed service|not open|must decline|cannot|required|not eligible/i.test(raw))throw new OperationError('invalid_state',409,'İşlem mevcut durumda yapılamaz.');if(/^invalid /i.test(raw))throw new OperationError('invalid_input',400,'İstek bilgileri geçerli değil.');failDb(error,context);}
 
 export async function adminStage10Overview({openPage=1,resolvedPage=1}:{openPage?:number;resolvedPage?:number}={}){
@@ -29,6 +32,9 @@ export async function adminStage10Overview({openPage=1,resolvedPage=1}:{openPage
   ]);
   for(const result of [complaintEvidence,warrantyEvidence,costEvidence])if(result.error)failDb(result.error,'Kanıt kayıtları');
   const evidence=[...(complaintEvidence.data??[]),...(warrantyEvidence.data??[]),...(costEvidence.data??[])];
+  const financeResult=costIds.length?await db.from('t142_additional_cost_cases').select('id,additional_cost_id,state,decision,admin_deadline,action_amount,updated_at').in('additional_cost_id',costIds):{data:[],error:null};
+  if(financeResult.error)failDb(financeResult.error,'Ek maliyet finans durumları');
+  const financeByCost=new Map((financeResult.data??[]).map(row=>[row.additional_cost_id,t142CostView(row as T142AdditionalCostState)]));
   const requestIds=[...new Set([...open.items,...resolved.items].map(c=>c.service_request_id))];
   const [requestParties,jobParties,questions]=await Promise.all([
     requestIds.length?db.from('service_requests').select('id,customer_id').in('id',requestIds):Promise.resolve({data:[],error:null}),
@@ -43,14 +49,20 @@ export async function adminStage10Overview({openPage=1,resolvedPage=1}:{openPage
     complaintIds.length?db.from('t111_case_resolutions').select('complaint_id,customer_message,operation_message').in('complaint_id',complaintIds):Promise.resolve({data:[],error:null})]);
   for(const result of [parties,responses,resolutions])if(result.error)failDb(result.error,'İnceleme yanıtları');
   const recipients=(requestId:string)=> (parties.data??[]).filter(u=>u.is_active&&((requestParties.data??[]).some(p=>p.id===requestId&&p.customer_id===u.id)||(jobParties.data??[]).some(j=>j.service_request_id===requestId&&j.technician_id===u.id))).map(u=>({id:u.id,name:u.name,role:u.role}));
-  return {questions:questions.data??[],responses:responses.data??[],resolutions:resolutions.data??[],recipients,costs:costResult.data??[],complaints:[...open.items,...resolved.items],openComplaints:open.items,resolvedComplaints:resolved.items,complaintPagination:{openPage,resolvedPage,openHasNext:open.hasNext,resolvedHasNext:resolved.hasNext},warranties:warrantyResult.data??[],corrections:correctionResult.data??[],evidence};
+  return {questions:questions.data??[],responses:responses.data??[],resolutions:resolutions.data??[],recipients,costs:(costResult.data??[]).map(cost=>({...cost,t142:financeByCost.get(cost.id)??null})),complaints:[...open.items,...resolved.items],openComplaints:open.items,resolvedComplaints:resolved.items,complaintPagination:{openPage,resolvedPage,openHasNext:open.hasNext,resolvedHasNext:resolved.hasNext},warranties:warrantyResult.data??[],corrections:correctionResult.data??[],evidence};
 }
 
-export async function adminReviewAdditionalCost(id:string,input:{action:unknown;reason:unknown;version:unknown}){
-  requireId(id);const account=await requireRole('admin');const reason=valueText(input.reason,10,1000,'Gerekçe');const expected=version(input.version);const action=String(input.action);
-  let result;if(action==='approve'||action==='reject')result=await adminSupabase().rpc('stage10_admin_review_additional_cost',{p_id:id,p_admin_id:account.id,p_approve:action==='approve',p_reason:reason,p_expected_version:expected});
-  else if(action==='continue'||action==='cancel')result=await adminSupabase().rpc('stage10_admin_resolve_rejected_cost',{p_id:id,p_admin_id:account.id,p_continue:action==='continue',p_reason:reason,p_expected_version:expected});
-  else throw new OperationError('invalid_action',400,'Geçersiz ek maliyet kararı.');
+export async function adminReviewAdditionalCost(id:string,input:{action:unknown;reason:unknown;version:unknown;caseId?:unknown;evidenceIds?:unknown;captureAmount?:unknown;idempotencyKey?:unknown}){
+  requireId(id);const account=await requireRole('admin');const action=String(input.action);let result;
+  if(action==='approve'||action==='reject'){
+   const reason=valueText(input.reason,10,1000,'Gerekçe');const expected=version(input.version);
+   result=await adminSupabase().rpc('stage10_admin_review_additional_cost',{p_id:id,p_admin_id:account.id,p_approve:action==='approve',p_reason:reason,p_expected_version:expected});
+  }else if(action==='void'||action==='partial_capture'){
+   const caseId=valueText(input.caseId,36,36,'Finans kaydı');requireId(caseId);
+   result=await adminSupabase().rpc('t142_admin_decide_rejected_cost',{p_case_id:caseId,p_admin_id:account.id,p_decision:action,
+    p_capture_amount:action==='partial_capture'?captureAmount(input.captureAmount):null,p_reason:valueText(input.reason,20,2000,'Gerekçe'),
+    p_evidence_ids:evidenceIds(input.evidenceIds),p_idempotency_key:valueText(input.idempotencyKey,8,128,'İşlem anahtarı')});
+  }else throw new OperationError('invalid_action',400,'Geçersiz ek maliyet kararı.');
   if(result.error)failStage10Db(result.error,'Ek maliyet kararı');return {status:result.data};
 }
 

@@ -1,4 +1,5 @@
 import 'server-only';
+import {randomUUID} from 'node:crypto';
 import type {FinanceProviderAdapter,FinanceProviderResult} from '../provider-contract';
 import {IyzicoOperationManager,type IyzicoManagedResult} from './iyzico-operation-manager';
 import {
@@ -31,6 +32,7 @@ export type Stage12AuthorizePayload=Readonly<{
 }>;
 
 export type Stage12CapturePayload=Readonly<{jobId:string;ip:string}>;
+export type Stage12DecisionCapturePayload=Readonly<{decisionId:string;amount:TryAmount;ip:string}>;
 export type Stage12CancelPayload=Readonly<{
   ip:string;reason?:IyzicoCancelInput['reason'];description?:string;
 }>;
@@ -131,6 +133,22 @@ export class IyzicoStage12Server {
     return this.settle(scope,'capture',managed);
   }
 
+  /** Server-owned capture for an accepted/reviewed additional-cost decision. */
+  async captureDecision(
+    intentId:string,customerId:string,payload:Stage12DecisionCapturePayload,
+  ):Promise<IyzicoStage12Outcome>{
+    const scope=await this.context(intentId,customerId);
+    if(!scope.paymentId)throw new Error('iyzico_stage12_payment_reference_missing');
+    const amount=canonicalTryAmount(payload.amount);
+    if(Number(amount)<=0||Number(amount)>Number(scope.amount))
+      throw new Error('iyzico_stage12_decision_capture_amount_invalid');
+    const keys=stage12IyzicoOperationKeys(scope,'capture',`decision:${payload.decisionId}`);
+    const manager=new IyzicoOperationManager(this.adapter,this.repository.store(scope));
+    const managed=await manager.capture({...keys,amount,authorizationAmount:scope.amount,
+      currency:scope.currency,paymentId:scope.paymentId,basketId:scope.basketId,ip:payload.ip});
+    return this.settle(scope,'capture',managed);
+  }
+
   async captureCancellation(intentId:string,customerId:string,finalizationId:string,ip:string):Promise<IyzicoStage12Outcome>{
     const scope=await this.context(intentId,customerId);
     if(!scope.paymentId||!this.repository.cancellationContext)throw new Error('t100_cancellation_context_missing');
@@ -198,7 +216,11 @@ export class IyzicoStage12Server {
         (original.operation!=='authorize'&&original.operation!=='capture'))
       throw new Error('iyzico_stage12_operation_not_reconcilable');
     const partial=original.operation==='capture'&&original.money.amount!==scope.amount;
-    const keys=stage12IyzicoOperationKeys(scope,'retrieve',partial?originalOperationId+':price-v2':originalOperationId);
+    // Mutation identifiers stay deterministic, but every read-only provider lookup must be fresh.
+    // Reusing a retrieve identifier would replay a durable `unknown` record and never ask the
+    // provider for newer evidence.
+    const attempt=`${originalOperationId}:attempt:${randomUUID()}`;
+    const keys=stage12IyzicoOperationKeys(scope,'retrieve',partial?`${attempt}:price-v2`:attempt);
     const manager=new IyzicoOperationManager(this.adapter,store);
     const managed=await manager.reconcile(originalOperationId,{
       ...keys,amount:original.money.amount,currency:original.money.currency,...(partial?{authorizationAmount:scope.amount}:{}),

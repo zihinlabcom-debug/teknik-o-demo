@@ -6,11 +6,15 @@ import {OperationError} from './operation-error';
 import {mobileAccount,MobileError} from '../../../../src/lib/mobile-principal';
 import {verifyMobilePassword} from '../../../../src/lib/mobile-password';
 import {mobileMoneyMinor} from '../../../../src/lib/mobile-money';
+import {t142CostView,type T142AdditionalCostState} from '../../../../src/lib/t142-additional-cost-state';
 export async function additionalOperation<T>(operation:()=>Promise<T>){try{return await operation()}catch(error){if(error instanceof OperationError)throw new MobileError(error.status>=500?503:error.status,error.code);throw error}}
 export async function readTechnicianCosts(jobId:string){
  const actor=mobileAccount();if(actor?.role!=='technician')throw new MobileError(403,'account_unavailable');await readOwnJob(jobId);
  const {data,error}=await adminSupabase().from('service_additional_cost_requests').select('id,service_request_id,requested_amount,reason,status,version,created_at,final_total,idempotency_key').eq('job_id',jobId).eq('technician_id',actor.id).order('created_at',{ascending:false}).limit(51);
- if(error)throw new MobileError(503,'additional_costs_unavailable');return {ownerId:actor.id,parentId:jobId,writeEnabled:process.env.T137_MOBILE_ADDITIONAL_COSTS_ENABLED==='true',truncated:(data??[]).length>50,items:(data??[]).slice(0,50).map(row=>({id:row.id,intentKey:row.idempotency_key,requestId:row.service_request_id,amountMinor:mobileMoneyMinor(row.requested_amount),reason:row.reason,status:row.status,version:row.version,createdAt:row.created_at,finalTotalMinor:row.final_total===null?null:mobileMoneyMinor(row.final_total)}))};
+ if(error)throw new MobileError(503,'additional_costs_unavailable');const rows=(data??[]).slice(0,50),ids=rows.map(row=>row.id);
+ const finance=ids.length?await adminSupabase().from('t142_additional_cost_cases').select('id,additional_cost_id,state,decision,admin_deadline,action_amount,updated_at').in('additional_cost_id',ids):{data:[],error:null};
+ if(finance.error)throw new MobileError(503,'additional_costs_unavailable');const byCost=new Map((finance.data??[]).map(row=>[row.additional_cost_id,t142CostView(row as T142AdditionalCostState)]));
+ return {ownerId:actor.id,parentId:jobId,writeEnabled:process.env.T137_MOBILE_ADDITIONAL_COSTS_ENABLED==='true',truncated:(data??[]).length>50,items:rows.map(row=>({id:row.id,intentKey:row.idempotency_key,requestId:row.service_request_id,amountMinor:mobileMoneyMinor(row.requested_amount),reason:row.reason,status:row.status,version:row.version,createdAt:row.created_at,finalTotalMinor:row.final_total===null?null:mobileMoneyMinor(row.final_total),finance:byCost.get(row.id)??null}))};
 }
 export async function createTechnicianCost(jobId:string,form:FormData,signal:AbortSignal){
  const actor=mobileAccount();if(actor?.role!=='technician')throw new MobileError(403,'account_unavailable');

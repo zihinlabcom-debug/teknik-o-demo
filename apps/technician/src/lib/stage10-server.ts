@@ -3,6 +3,7 @@ import {adminSupabase} from './account-supabase';
 import {requireId,requireRole,failDb} from './operation-guard';
 import {OperationError} from './operation-error';
 import {removeUnlinkedEvidence,removeUploadedEvidence,uploadCaseEvidence} from './case-evidence';
+import {t142CostView,type T142AdditionalCostState} from '../../../../src/lib/t142-additional-cost-state';
 
 function text(value:unknown,min:number,max:number,label:string){if(typeof value!=='string'||value.trim().length<min||value.trim().length>max)throw new OperationError('invalid_input',400,`${label} ${min}-${max} karakter olmalıdır.`);return value.trim();}
 function failStage10Db(error:{message?:string}|null,context:string):never{const raw=error?.message??'';if(/does not own|not related|not assigned|access denied|active technician required/i.test(raw))throw new OperationError('forbidden',403,'Bu işlem için yetkiniz yok.');if(/not found/i.test(raw))throw new OperationError('not_found',404,'Kayıt bulunamadı.');if(/conflict|already open|window expired|closed service|not available|cannot|required/i.test(raw))throw new OperationError('invalid_state',409,'İşlem mevcut durumda yapılamaz.');if(/^invalid /i.test(raw))throw new OperationError('invalid_input',400,'İstek bilgileri geçerli değil.');failDb(error,context);}
@@ -16,7 +17,10 @@ export async function technicianStage10Overview(){
     db.from('service_additional_cost_requests').select('id,service_request_id,job_id,requested_amount,reason,status,version,created_at').eq('technician_id',account.id).order('created_at',{ascending:false}),
     db.from('service_complaints').select('id,service_request_id,status,created_at').eq('applicant_user_id',account.id).order('created_at',{ascending:false}),
     db.from('warranty_correction_assignments').select('id,warranty_claim_id,assignment_kind,status,cost_responsibility,offered_at').eq('technician_id',account.id).order('offered_at',{ascending:false}),
-  ]);if(jobResult.error)failDb(jobResult.error,'Usta işleri');if(costResult.error)failDb(costResult.error,'Ek maliyet kayıtları');if(complaintResult.error)failDb(complaintResult.error,'Şikâyet kayıtları');if(correctionResult.error)failDb(correctionResult.error,'Garanti düzeltmeleri');return {jobs:jobResult.data??[],costs:costResult.data??[],complaints:complaintResult.data??[],corrections:correctionResult.data??[]};
+  ]);if(jobResult.error)failDb(jobResult.error,'Usta işleri');if(costResult.error)failDb(costResult.error,'Ek maliyet kayıtları');if(complaintResult.error)failDb(complaintResult.error,'Şikâyet kayıtları');if(correctionResult.error)failDb(correctionResult.error,'Garanti düzeltmeleri');
+  const costIds=(costResult.data??[]).map(item=>item.id),financeResult=costIds.length?await db.from('t142_additional_cost_cases').select('id,additional_cost_id,state,decision,admin_deadline,action_amount,updated_at').in('additional_cost_id',costIds):{data:[],error:null};
+  if(financeResult.error)failDb(financeResult.error,'Ek maliyet finans durumları');const financeByCost=new Map((financeResult.data??[]).map(row=>[row.additional_cost_id,t142CostView(row as T142AdditionalCostState)]));
+  return {jobs:jobResult.data??[],costs:(costResult.data??[]).map(cost=>({...cost,t142:financeByCost.get(cost.id)??null})),complaints:complaintResult.data??[],corrections:correctionResult.data??[]};
 }
 
 export async function createTechnicianComplaint(input:{requestId:unknown;description:unknown;idempotencyKey:unknown;files:File[]}){
