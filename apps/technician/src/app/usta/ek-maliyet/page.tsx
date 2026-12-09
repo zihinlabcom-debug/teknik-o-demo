@@ -4,7 +4,7 @@ import {EmptyPanelState,PanelCard,PanelHeading} from '@/components/operation-pan
 import {formatMoney,StatusBadge} from '@/components/technician-ui';
 import {TechnicianCaseForm} from '@/components/stage10-technician-forms';
 import {technicianStage10Overview} from '@/lib/stage10-server';
-import {t142CostLabel,t142DeadlineLabel} from '../../../../../src/lib/t142-additional-cost-state';
+import {t142CostLabel,t142DeadlineLabel} from '../../../../../../src/lib/t142-additional-cost-state';
 
 export default async function ProviderExtraCost(){
   const data=await technicianStage10Overview();

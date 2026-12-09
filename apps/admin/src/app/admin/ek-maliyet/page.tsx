@@ -2,7 +2,7 @@ export const dynamic='force-dynamic';
 import {PanelHeading,PanelCard,EmptyPanelState} from '@/components/operation-panel';
 import {AdditionalCostAdminAction} from '@/components/stage10-admin-actions';
 import {adminStage10Overview} from '@/lib/stage10-server';
-import {t142CostLabel,t142DeadlineLabel} from '../../../../../src/lib/t142-additional-cost-state';
+import {t142CostLabel,t142DeadlineLabel} from '../../../../../../src/lib/t142-additional-cost-state';
 
 export default async function AdminExtraCosts(){
  const data=await adminStage10Overview();
