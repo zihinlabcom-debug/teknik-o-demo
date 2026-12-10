@@ -17,7 +17,7 @@ export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialR
       if(response.status===202||body.reconciliationRequired){setPhase('review');setMessage('Sonuç belirsiz veya mutabakat bekliyor. Yeni provizyon göndermeyin; Durumu doğrula ile Retrieve çalıştırın.');return;}
       if(response.status===400){setPhase('ready');setMessage(body.error||'Kart alanlarını kontrol edin.');return;}
       if(!response.ok){setPhase('review');setMessage(body.error||'Ödeme sonucu doğrulanamadı; yeniden provizyon göndermeyin.');return;}
-      if(purpose==='additional'&&body.outcome==='succeeded'&&body.coreApplied===true&&!body.reconciliationRequired){setPhase('secured');setMessage('Ek provizyon doğrulandı. Mevcut usta ve hizmet korunuyor.');router.refresh();return;}
+      if(purpose==='additional'&&body.outcome==='succeeded'&&body.coreApplied===true&&!body.reconciliationRequired){setPhase('secured');setMessage('Ek tutarın doğrudan tahsilatı doğrulandı. İki tahsilat da kesinleştiğinde hizmet devam eder.');router.refresh();return;}
       if(body.outcome==='succeeded'&&body.distributionStarted){setPhase('distributed');setMessage('Sandbox provizyonu doğrulandı ve usta dağıtımı başlatıldı.');return;}
       if(body.outcome==='declined'){setPhase('declined');setMessage('Provizyon reddi doğrulandı. Başka kartla yeni deneme için güncel ödeme durumunu kontrol edin.');router.refresh();return;}
       setPhase('review');setMessage('Ödeme veya dağıtım sonucu doğrulanamadı. Yeni provizyon göndermeyin.');
@@ -27,7 +27,7 @@ export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialR
     if(phase!=='review')return;setPhase('working');setMessage(null);
     try{const response=await fetch('/api/finance/iyzico/reconcile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({intentId})});
       const body=await response.json().catch(()=>({})) as Result;
-      if(response.ok&&purpose==='additional'&&body.outcome==='succeeded'&&body.coreApplied===true&&!body.reconciliationRequired){setPhase('secured');setMessage('Ek provizyon sağlayıcı kaydından doğrulandı.');router.refresh();return;}
+      if(response.ok&&purpose==='additional'&&body.outcome==='succeeded'&&body.coreApplied===true&&!body.reconciliationRequired){setPhase('secured');setMessage('Ek doğrudan tahsilat sağlayıcı kaydından doğrulandı.');router.refresh();return;}
       if(response.ok&&body.outcome==='succeeded'&&body.distributionStarted&&!body.reconciliationRequired){setPhase('distributed');setMessage('Sağlayıcı kaydı doğrulandı ve usta dağıtımı başlatıldı.');return;}
       setPhase('review');setMessage(body.error||'Sağlayıcı durumu henüz kesinleştirilemedi. Manuel inceleme gerekli.');
     }catch{setPhase('review');setMessage('Mutabakat isteği tamamlanamadı. Otomatik ödeme tekrarı yapılmadı.');}
@@ -40,8 +40,9 @@ export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialR
       <input aria-label="Son kullanma ayı" inputMode="numeric" placeholder="AA" value={card.expireMonth} onChange={e=>setCard({...card,expireMonth:e.target.value})} className="rounded-lg border p-2 text-xs" />
       <input aria-label="Son kullanma yılı" inputMode="numeric" placeholder="YYYY" value={card.expireYear} onChange={e=>setCard({...card,expireYear:e.target.value})} className="rounded-lg border p-2 text-xs" />
       <input aria-label="CVC" inputMode="numeric" autoComplete="off" placeholder="CVC" value={card.cvc} onChange={e=>setCard({...card,cvc:e.target.value})} className="rounded-lg border p-2 text-xs" />
-      <button type="button" disabled={phase==='working'} onClick={()=>void submit()} className="min-h-11 rounded-xl bg-[#C86B32] p-2 text-xs font-bold text-white disabled:opacity-50">{phase==='working'?'İşleniyor…':'Sandbox PreAuth'}</button>
+      <button type="button" disabled={phase==='working'} onClick={()=>void submit()} className="min-h-11 rounded-xl bg-[#C86B32] p-2 text-xs font-bold text-white disabled:opacity-50">{phase==='working'?'İşleniyor…':purpose==='additional'?'Ek Tutarı Doğrudan Öde':'Sandbox PreAuth'}</button>
     </div>}
+    {purpose==='additional'&&phase==='ready'?<p className="mt-2 text-xs text-slate-700">Bu işlem yeni bir provizyon oluşturmaz. Kartınız kaydedilmez; ek tutar için açık ödeme onayınızla doğrudan tahsilat denenir.</p>:null}
     {phase==='review'&&<button type="button" onClick={()=>void reconcile()} className="mt-3 min-h-11 rounded-xl bg-[#082B4C] px-3 py-2 text-xs font-bold text-white">Durumu doğrula</button>}
     {message&&<p role="status" aria-live="polite" className="mt-3 text-xs font-semibold text-slate-800">{message}</p>}
   </section>;

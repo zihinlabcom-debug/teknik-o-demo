@@ -1,11 +1,11 @@
 import {createHash} from 'node:crypto';
 import type {FinanceMoney,FinanceProviderOperation} from '../provider-contract';
 import type {
-  IyzicoAuthorizeInput,IyzicoCancelInput,IyzicoCaptureInput,IyzicoRefundInput,IyzicoRetrieveInput,
+  IyzicoAuthorizeInput,IyzicoCancelInput,IyzicoCaptureInput,IyzicoDirectChargeInput,IyzicoRefundInput,IyzicoRetrieveInput,
 } from './iyzico-types';
 
 export type IyzicoManagedInput=
-  IyzicoAuthorizeInput|IyzicoCaptureInput|IyzicoCancelInput|IyzicoRefundInput|IyzicoRetrieveInput;
+  IyzicoAuthorizeInput|IyzicoDirectChargeInput|IyzicoCaptureInput|IyzicoCancelInput|IyzicoRefundInput|IyzicoRetrieveInput;
 
 export type IyzicoOperationDescriptor=Readonly<{
   provider:'iyzico';
@@ -39,7 +39,7 @@ type SafeFingerprintPayload=Readonly<{
 }>;
 
 function safePayload(operation:FinanceProviderOperation,input:IyzicoManagedInput):SafeFingerprintPayload{
-  const authorize=operation==='authorize'?input as IyzicoAuthorizeInput:undefined;
+  const authorize=operation==='authorize'||operation==='direct_charge'?input as IyzicoAuthorizeInput:undefined;
   const capture=operation==='capture'?input as IyzicoCaptureInput:undefined;
   const cancel=operation==='cancel'?input as IyzicoCancelInput:undefined;
   const refund=operation==='refund'?input as IyzicoRefundInput:undefined;

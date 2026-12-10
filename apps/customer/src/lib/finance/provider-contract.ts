@@ -1,9 +1,9 @@
 import type {TryAmount} from './iyzico/iyzico-money';
 
 export type FinanceProvider='fake'|'iyzico';
-export type FinanceProviderOperation='authorize'|'capture'|'cancel'|'refund'|'retrieve';
+export type FinanceProviderOperation='authorize'|'direct_charge'|'capture'|'cancel'|'refund'|'retrieve';
 export type FinanceProviderOutcome='succeeded'|'declined'|'unknown';
-export type FinanceProviderPhase='PRE_AUTH'|'POST_AUTH';
+export type FinanceProviderPhase='AUTH'|'PRE_AUTH'|'POST_AUTH';
 
 export type FinanceMoney=Readonly<{currency:'TRY';amount:TryAmount}>;
 
@@ -24,9 +24,10 @@ export type FinanceProviderResult=Readonly<{
 }>;
 
 export interface FinanceProviderAdapter<
-  AuthorizeInput=unknown,CaptureInput=unknown,CancelInput=unknown,RefundInput=unknown,RetrieveInput=unknown,
+  AuthorizeInput=unknown,DirectChargeInput=unknown,CaptureInput=unknown,CancelInput=unknown,RefundInput=unknown,RetrieveInput=unknown,
 >{
   authorize(input:AuthorizeInput):Promise<FinanceProviderResult>;
+  directCharge(input:DirectChargeInput):Promise<FinanceProviderResult>;
   capture(input:CaptureInput):Promise<FinanceProviderResult>;
   cancel(input:CancelInput):Promise<FinanceProviderResult>;
   refund(input:RefundInput):Promise<FinanceProviderResult>;

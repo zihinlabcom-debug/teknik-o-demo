@@ -64,7 +64,7 @@ export async function authorizeIyzicoSandboxIntent(
   const commonAddress={contactName:fullName,city:cityName,country:'Turkey',address:addressLine};
   const server=createIyzicoStage12Server();
   const scope=await server.intentScope(intentId,account.id);
-  return server.authorize(intentId,account.id,{
+  const payload={
     paymentCard,
     buyer:{id:account.id,name:split.name,surname:split.surname,gsmNumber:phone(required(user.phone,'invalid_profile_phone')),
       email:validEmail(required(user.email,'invalid_profile_email')),identityNumber:'11111111111',
@@ -72,14 +72,22 @@ export async function authorizeIyzicoSandboxIntent(
       registrationAddress:addressLine,ip,city:cityName,country:'Turkey'},
     shippingAddress:commonAddress,billingAddress:commonAddress,
     basketItems:[{id:request.id,price:scope.amount,
-      name:'HizmetPey test hizmeti',category1:'Hizmet',itemType:'VIRTUAL'}],
-  });
+      name:scope.purpose==='additional'?'HizmetPey ek maliyet':'HizmetPey test hizmeti',category1:'Hizmet',itemType:'VIRTUAL'}],
+  } as const;
+  return scope.purpose==='additional'
+    ?server.directCharge(intentId,account.id,payload)
+    :server.authorize(intentId,account.id,payload);
 }
 
 export async function reconcileIyzicoSandboxAuthorization(intentId:string){
   const account=await requireRole('customer');
   if(account.is_test!==true)throw new FinanceInputError('finance_lab_test_only',403,'Bu ödeme testi yalnızca test hesabında kullanılabilir.');
-  return createIyzicoStage12Server().reconcileAuthorization(intentId,account.id);
+  const server=createIyzicoStage12Server();
+  // T145: an additional-cost intent has no PRE_AUTH; its evidence is the direct charge.
+  const scope=await server.intentScope(intentId,account.id);
+  return scope.purpose==='additional'
+    ?server.reconcileDirectCharge(intentId,account.id)
+    :server.reconcileAuthorization(intentId,account.id);
 }
 export async function cancelIyzicoSandboxAuthorization(intentId:string,_ip:string){
   const account=await requireRole('customer');

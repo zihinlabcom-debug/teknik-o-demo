@@ -1,7 +1,7 @@
 import type {IyzicoTransportResponse} from './iyzico-transport';
 import {IYZICO_ENDPOINTS} from './iyzico-transport';
 import type {
-  IyzicoAuthorizeInput,IyzicoCancelInput,IyzicoCaptureInput,IyzicoRefundInput,IyzicoRetrieveInput,
+  IyzicoAuthorizeInput,IyzicoCancelInput,IyzicoCaptureInput,IyzicoDirectChargeInput,IyzicoRefundInput,IyzicoRetrieveInput,
 } from './iyzico-types';
 
 export interface IyzicoTransportLike {
@@ -13,6 +13,16 @@ export class IyzicoClient {
 
   authorize(input:IyzicoAuthorizeInput){
     return this.transport.post(IYZICO_ENDPOINTS.authorize,{
+      locale:'tr',conversationId:input.conversationId,price:input.amount,paidPrice:input.amount,
+      currency:input.currency,installment:1,basketId:input.basketId,paymentChannel:'WEB',
+      paymentGroup:'PRODUCT',paymentCard:input.paymentCard,buyer:input.buyer,
+      shippingAddress:input.shippingAddress,billingAddress:input.billingAddress,
+      basketItems:input.basketItems,
+    });
+  }
+
+  directCharge(input:IyzicoDirectChargeInput){
+    return this.transport.post(IYZICO_ENDPOINTS.directCharge,{
       locale:'tr',conversationId:input.conversationId,price:input.amount,paidPrice:input.amount,
       currency:input.currency,installment:1,basketId:input.basketId,paymentChannel:'WEB',
       paymentGroup:'PRODUCT',paymentCard:input.paymentCard,buyer:input.buyer,

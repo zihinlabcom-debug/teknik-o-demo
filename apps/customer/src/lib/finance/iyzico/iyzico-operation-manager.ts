@@ -8,7 +8,7 @@ import type {
   IyzicoOperationRecord,IyzicoOperationStore,IyzicoTerminalResult,
 } from './iyzico-operation-store';
 import type {
-  IyzicoAuthorizeInput,IyzicoCancelInput,IyzicoCaptureInput,IyzicoRefundInput,IyzicoRetrieveInput,
+  IyzicoAuthorizeInput,IyzicoCancelInput,IyzicoCaptureInput,IyzicoDirectChargeInput,IyzicoRefundInput,IyzicoRetrieveInput,
 } from './iyzico-types';
 
 export type IyzicoNextAction='none'|'wait'|'reconcile'|'manual_review';
@@ -21,7 +21,7 @@ export type IyzicoManagedResult=Readonly<{
 }>;
 
 type Adapter=FinanceProviderAdapter<
-  IyzicoAuthorizeInput,IyzicoCaptureInput,IyzicoCancelInput,IyzicoRefundInput,IyzicoRetrieveInput
+  IyzicoAuthorizeInput,IyzicoDirectChargeInput,IyzicoCaptureInput,IyzicoCancelInput,IyzicoRefundInput,IyzicoRetrieveInput
 >;
 type InFlight=Readonly<{fingerprint:string;promise:Promise<IyzicoManagedResult>}>;
 
@@ -35,7 +35,7 @@ function unknownResult(
 
 function actionFor(result:FinanceProviderResult):IyzicoNextAction{
   if(result.outcome!=='unknown')return 'none';
-  if(result.operation==='authorize'||result.operation==='capture')return 'reconcile';
+  if(result.operation==='authorize'||result.operation==='direct_charge'||result.operation==='capture')return 'reconcile';
   return 'manual_review';
 }
 
@@ -68,6 +68,7 @@ export class IyzicoOperationManager {
   private call(operation:FinanceProviderOperation,input:IyzicoManagedInput):Promise<FinanceProviderResult>{
     switch(operation){
       case 'authorize':return this.adapter.authorize(input as IyzicoAuthorizeInput);
+      case 'direct_charge':return this.adapter.directCharge(input as IyzicoDirectChargeInput);
       case 'capture':return this.adapter.capture(input as IyzicoCaptureInput);
       case 'cancel':return this.adapter.cancel(input as IyzicoCancelInput);
       case 'refund':return this.adapter.refund(input as IyzicoRefundInput);
@@ -126,6 +127,7 @@ export class IyzicoOperationManager {
   }
 
   authorize(input:IyzicoAuthorizeInput){return this.execute('authorize',input);}
+  directCharge(input:IyzicoDirectChargeInput){return this.execute('direct_charge',input);}
   capture(input:IyzicoCaptureInput){return this.execute('capture',input);}
   cancel(input:IyzicoCancelInput){return this.execute('cancel',input);}
   refund(input:IyzicoRefundInput){return this.execute('refund',input);}
@@ -172,12 +174,12 @@ export class IyzicoOperationManager {
       return managed(recordResult(original,'operation_result_missing'),true,'cache');
     if(input.operationId===originalOperationId)
       return managed(unknownResult(original,'reconciliation_operation_id_required'),false,'guard','manual_review');
-    if(original.operation!=='authorize'&&original.operation!=='capture')
+    if(original.operation!=='authorize'&&original.operation!=='direct_charge'&&original.operation!=='capture')
       return managed(recordResult(original,'reconciliation_not_supported'),true,'guard','manual_review');
     if(input.amount!==original.money.amount||input.currency!==original.money.currency||
         input.basketId!==original.basketId||
         (original.operation==='capture'&&input.paymentId!==original.paymentId)||
-        (original.operation==='authorize'&&
+        ((original.operation==='authorize'||original.operation==='direct_charge')&&
           input.paymentConversationId!==original.conversationId))
       return managed(unknownResult(original,'reconciliation_input_mismatch'),false,'guard','manual_review');
 
@@ -186,10 +188,11 @@ export class IyzicoOperationManager {
     const evidence=retrieved.result;
     if(evidence.outcome==='succeeded'&&evidence.signatureVerified&&
         ((original.operation==='authorize'&&evidence.providerPhase==='PRE_AUTH')||
+         (original.operation==='direct_charge'&&evidence.providerPhase==='AUTH')||
          (original.operation==='capture'&&evidence.providerPhase==='POST_AUTH'))){
       resolution={...evidence,outcome:'succeeded',operation:original.operation,operationId:original.operationId,
         conversationId:original.conversationId,money:original.money};
-    }else if(original.operation==='authorize'&&evidence.outcome==='declined'&&evidence.signatureVerified){
+    }else if((original.operation==='authorize'||original.operation==='direct_charge')&&evidence.outcome==='declined'&&evidence.signatureVerified){
       resolution={...evidence,outcome:'declined',operation:original.operation,operationId:original.operationId,
         conversationId:original.conversationId,money:original.money};
     }

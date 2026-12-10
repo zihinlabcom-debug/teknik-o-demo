@@ -1,6 +1,6 @@
 import type {TryAmount} from './iyzico-money';
 
-export type IyzicoOperation='authorize'|'capture'|'cancel'|'refund'|'retrieve';
+export type IyzicoOperation='authorize'|'direct_charge'|'capture'|'cancel'|'refund'|'retrieve';
 export type IyzicoLocale='tr'|'en';
 
 export type IyzicoOperationContext=Readonly<{
@@ -44,6 +44,7 @@ export type IyzicoAuthorizeInput=IyzicoOperationContext&Readonly<{
   billingAddress:IyzicoAddress;
   basketItems:readonly IyzicoBasketItem[];
 }>;
+export type IyzicoDirectChargeInput=IyzicoAuthorizeInput;
 
 export type IyzicoCaptureInput=IyzicoOperationContext&Readonly<{
   paymentId:string;basketId:string;ip:string;authorizationAmount?:TryAmount;

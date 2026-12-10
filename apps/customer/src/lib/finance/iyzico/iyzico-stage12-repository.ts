@@ -94,6 +94,18 @@ export class IyzicoStage12Repository {
     });
   }
 
+  async authorizeAdditionalPayment(intentId:string,customerId:string,operationId:string):Promise<void>{
+    await rpc(this.db,'t143_authorize_additional_payment',{
+      p_intent_id:intentId,p_customer_id:customerId,p_operation_id:operationId,
+    });
+  }
+
+  async recordDirectChargeOutcome(intentId:string,operationId:string,outcome:string):Promise<void>{
+    await rpc(this.db,'t143_record_direct_charge_outcome',{
+      p_intent_id:intentId,p_operation_id:operationId,p_outcome:outcome,
+    });
+  }
+
   async assertEnabled(env:Record<string,string|undefined>):Promise<void>{
     assertIyzicoStage12Enabled(env,await this.runtime());
   }

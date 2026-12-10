@@ -26,7 +26,7 @@ function object(value:unknown):Record<string,unknown>{
 function record(value:unknown):IyzicoOperationRecord{
   const raw=object(value),money=object(raw.money);
   if(raw.provider!=='iyzico'||raw.environment!=='sandbox'||
-      !['authorize','capture','cancel','refund','retrieve'].includes(String(raw.operation))||
+      !['authorize','direct_charge','capture','cancel','refund','retrieve'].includes(String(raw.operation))||
       typeof raw.operationId!=='string'||typeof raw.businessOperationKey!=='string'||
       typeof raw.conversationId!=='string'||typeof raw.fingerprint!=='string'||
       !['in_flight','succeeded','declined','unknown'].includes(String(raw.state))||

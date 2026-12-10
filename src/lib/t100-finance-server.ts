@@ -55,7 +55,9 @@ export async function processT103Finalization(db:T100Db,id:string,provider:strin
  for(const part of parts){
   if(part.state==='verified')continue;
   if(part.state!=='pending')return {state:part.state};
-  const claim=await t100Rpc(db,'t103_claim_part',{p_id:part.id,p_parent_reservation:parent.reservation}) as {claimed:boolean;reservation:string;intentId:string;customerId:string;operation:string;amount:string;state?:string};
+  const claim=await t100Rpc(db,'t103_claim_part',{p_id:part.id,p_parent_reservation:parent.reservation}) as {claimed:boolean;reservation:string;intentId:string;customerId:string;operation:string;amount:string;state?:string;parentState?:string};
+  // T145: money already captured is settled from evidence (or blocked) inside the durable claim.
+  if(!claim.claimed&&claim.state==='verified'){state=String(claim.parentState??state);continue;}
   if(!claim.claimed)return {state:claim.state??'blocked'};
   if(claim.operation==='no_op'){
    state=String(await t100Rpc(db,'t103_finalize_noop_part',{p_id:part.id,p_reservation:claim.reservation}));

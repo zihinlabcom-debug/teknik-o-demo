@@ -3,10 +3,11 @@ import {IyzicoError} from './iyzico-errors';
 import {amountForIyzicoSignature} from './iyzico-money';
 import {constantTimeHexEqual} from './iyzico-signature';
 
-export type IyzicoSignedOperation='authorize'|'capture'|'refund'|'retrieve';
+export type IyzicoSignedOperation='authorize'|'direct_charge'|'capture'|'refund'|'retrieve';
 
 const fields:Record<IyzicoSignedOperation,readonly string[]>={
   authorize:['paymentId','currency','basketId','conversationId','paidPrice','price'],
+  direct_charge:['paymentId','currency','basketId','conversationId','paidPrice','price'],
   capture:['paymentId','currency','basketId','conversationId','paidPrice','price'],
   retrieve:['paymentId','currency','basketId','conversationId','paidPrice','price'],
   refund:['paymentId','price','currency','conversationId'],

@@ -6,11 +6,11 @@ import {verifyIyzicoResponseSignature,type IyzicoSignedOperation} from './iyzico
 import {IyzicoClient} from './iyzico-client';
 import type {IyzicoTransportResponse} from './iyzico-transport';
 import type {
-  IyzicoAuthorizeInput,IyzicoCancelInput,IyzicoCaptureInput,IyzicoOperationContext,
+  IyzicoAuthorizeInput,IyzicoCancelInput,IyzicoCaptureInput,IyzicoDirectChargeInput,IyzicoOperationContext,
   IyzicoRefundInput,IyzicoResponse,IyzicoRetrieveInput,
 } from './iyzico-types';
 
-type IyzicoInput=IyzicoAuthorizeInput|IyzicoCaptureInput|IyzicoCancelInput|IyzicoRefundInput|IyzicoRetrieveInput;
+type IyzicoInput=IyzicoAuthorizeInput|IyzicoDirectChargeInput|IyzicoCaptureInput|IyzicoCancelInput|IyzicoRefundInput|IyzicoRetrieveInput;
 const idPattern=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 const cancelReasons=new Set(['OTHER','FRAUD','BUYER_REQUEST','DOUBLE_PAYMENT']);
 
@@ -36,7 +36,7 @@ function assertContext(input:IyzicoOperationContext):void{
 export function assertIyzicoOperationInput(operation:FinanceProviderOperation,input:IyzicoInput):void{
   assertContext(input);
   if('authorizationAmount' in input&&input.authorizationAmount!==undefined&&(!isCanonicalAmount(input.authorizationAmount)||tryAmountToMinorUnits(input.authorizationAmount)<tryAmountToMinorUnits(input.amount)))invalidInput();
-  if(operation==='authorize'){
+  if(operation==='authorize'||operation==='direct_charge'){
     const value=input as IyzicoAuthorizeInput;
     if(!validId(value.basketId)||!Array.isArray(value.basketItems)||value.basketItems.length!==1||
         !value.paymentCard||!value.buyer||!value.shippingAddress||!value.billingAddress)invalidInput();
@@ -114,11 +114,11 @@ type SignedOptions=Readonly<{
   requirePaidPrice?:boolean;
   requireFraudApproval?:boolean;
   retrieve?:boolean;
-  expectedPhase?:'PRE_AUTH'|'POST_AUTH';
+  expectedPhase?:'AUTH'|'PRE_AUTH'|'POST_AUTH';
 }>;
 
 export class IyzicoSandboxAdapter implements FinanceProviderAdapter<
-  IyzicoAuthorizeInput,IyzicoCaptureInput,IyzicoCancelInput,IyzicoRefundInput,IyzicoRetrieveInput
+  IyzicoAuthorizeInput,IyzicoDirectChargeInput,IyzicoCaptureInput,IyzicoCancelInput,IyzicoRefundInput,IyzicoRetrieveInput
 >{
   constructor(private readonly config:IyzicoSandboxConfig,private readonly client:IyzicoClient){}
 
@@ -180,12 +180,12 @@ export class IyzicoSandboxAdapter implements FinanceProviderAdapter<
     // together with the redirect-disabled, pinned Sandbox HTTPS transport above.
     if(options.expectedPhase&&phase!==options.expectedPhase)
       return unknown(operation,input,'provider_phase_mismatch');
-    if(options.retrieve&&phase!=='PRE_AUTH'&&phase!=='POST_AUTH')
+    if(options.retrieve&&phase!=='AUTH'&&phase!=='PRE_AUTH'&&phase!=='POST_AUTH')
       return unknown(operation,input,'invalid_provider_phase');
     return {provider:'iyzico',operation,operationId:input.operationId,conversationId:input.conversationId,
       outcome:'succeeded',money:{amount:input.amount,currency:input.currency},paymentId,
       paymentTransactionId:transactionId,hostReference:text(response.hostReference),signatureVerified:true,
-      providerPhase:phase==='PRE_AUTH'||phase==='POST_AUTH'?phase:undefined,retryable:false};
+      providerPhase:phase==='AUTH'||phase==='PRE_AUTH'||phase==='POST_AUTH'?phase:undefined,retryable:false};
   }
 
   private normalizeCancel(input:IyzicoCancelInput,transport:IyzicoTransportResponse):FinanceProviderResult{
@@ -229,6 +229,11 @@ export class IyzicoSandboxAdapter implements FinanceProviderAdapter<
     return this.safely('authorize',input,()=>this.client.authorize(input),response=>
       this.normalizeSigned('authorize',input,response,{expectedBasketId:input.basketId,
         requireTransactionId:true,requirePaidPrice:true,requireFraudApproval:true,expectedPhase:'PRE_AUTH'}));
+  }
+  directCharge(input:IyzicoDirectChargeInput){
+    return this.safely('direct_charge',input,()=>this.client.directCharge(input),response=>
+      this.normalizeSigned('direct_charge',input,response,{expectedBasketId:input.basketId,
+        requireTransactionId:true,requirePaidPrice:true,requireFraudApproval:true,expectedPhase:'AUTH'}));
   }
   capture(input:IyzicoCaptureInput){
     return this.safely('capture',input,()=>this.client.capture(input),response=>

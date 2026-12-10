@@ -4,7 +4,7 @@ import {IyzicoError} from './iyzico-errors';
 import {createIyzicoAuthorization,createIyzicoRandomKey} from './iyzico-signature';
 
 export const IYZICO_ENDPOINTS=Object.freeze({
-  authorize:'/payment/preauth',capture:'/payment/postauth',cancel:'/payment/cancel',
+  authorize:'/payment/preauth',directCharge:'/payment/auth',capture:'/payment/postauth',cancel:'/payment/cancel',
   refund:'/payment/refund',retrieve:'/payment/detail',
 });
 const allowedPaths:ReadonlySet<string>=new Set(Object.values(IYZICO_ENDPOINTS));

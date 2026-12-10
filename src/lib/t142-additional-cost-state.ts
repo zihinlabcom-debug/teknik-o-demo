@@ -18,7 +18,9 @@ export type T142AdditionalCostView={
  workPaused:boolean;
 };
 
-const paused=new Set(['admin_review','pending_initial_cancel','pending_partial_capture','unknown','requires_review']);
+const paused=new Set(['pending_initial_capture','awaiting_additional_payment','additional_payment_failed',
+ 'additional_payment_unknown','awaiting_3ds','refund_review_required','admin_review',
+ 'pending_initial_cancel','pending_partial_capture','unknown','requires_review']);
 
 export function t142CostView(row:T142AdditionalCostState|null|undefined):T142AdditionalCostView|null{
  if(!row)return null;
@@ -28,7 +30,10 @@ export function t142CostView(row:T142AdditionalCostState|null|undefined):T142Add
 
 export function t142CostLabel(state:string|null|undefined){
  const labels:Record<string,string>={
-  pending_initial_capture:'İlk provizyon tahsilatı bekleniyor',awaiting_additional_authorization:'Ek ödeme provizyonu bekleniyor',ready_to_continue:'Finansal onay tamamlandı',
+  pending_initial_capture:'İlk provizyon tahsilatı bekleniyor',awaiting_additional_authorization:'Eski ek provizyon akışı bekleniyor',
+  awaiting_additional_payment:'Ek tutar için doğrudan ödeme onayı bekleniyor',additional_payment_failed:'Ek ödeme başarısız · hizmet durduruldu',
+  additional_payment_unknown:'Ek ödeme sonucu belirsiz · tekrar çekim yapılmıyor',awaiting_3ds:'3DS doğrulaması tamamlanmadı · hizmet durduruldu',
+  refund_review_required:'İlk tahsilat için iade/operasyon incelemesi gerekli',ready_to_continue:'İki tahsilat doğrulandı',
   admin_review:'Yönetici incelemesinde · iş durduruldu',pending_initial_cancel:'Provizyon iptali işleniyor',pending_partial_capture:'Kısmi tahsilat işleniyor',
   resolved_customer_favour:'Provizyon iptali doğrulandı',resolved_partial_capture:'Kısmi tahsilat doğrulandı',unknown:'Ödeme sonucu belirsiz · mutabakat sürüyor',
   requires_review:'Finans işlemi manuel inceleme gerektiriyor',

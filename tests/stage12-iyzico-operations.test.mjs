@@ -23,6 +23,7 @@ const authorizeInput={...context,basketId:'basket-1',paymentCard:{cardHolderName
   basketItems:[{id:'service-1',price:amount,name:'Test service',category1:'Service',itemType:'VIRTUAL'}]};
 const inputs={
   authorize:authorizeInput,
+  direct_charge:authorizeInput,
   capture:{...context,paymentId:'payment-1',basketId:'basket-1',ip:'127.0.0.1'},
   cancel:{...context,paymentId:'payment-1',ip:'127.0.0.1'},
   refund:{...context,paymentId:'payment-1',paymentTransactionId:'transaction-1',ip:'127.0.0.1'},
@@ -33,7 +34,7 @@ function signed(operation,overrides={}){
   const response={status:'success',paymentId:'payment-1',paymentTransactionId:'transaction-1',
     itemTransactions:[{paymentTransactionId:'transaction-1'}],currency:'TRY',basketId:'basket-1',
     conversationId:context.conversationId,paidPrice:'10.00',price:'10.00',paymentStatus:'SUCCESS',
-    fraudStatus:1,phase:operation==='authorize'?'PRE_AUTH':operation==='capture'?'POST_AUTH':'POST_AUTH',
+    fraudStatus:1,phase:operation==='authorize'?'PRE_AUTH':operation==='direct_charge'?'AUTH':operation==='capture'?'POST_AUTH':'POST_AUTH',
     ...overrides};
   if(operation!=='cancel')response.signature=computeIyzicoResponseSignature(operation,response,config.secretKey);
   return response;
@@ -48,9 +49,10 @@ function adapterFor(responseOrError,requests=[],httpStatus=200){
   return new IyzicoSandboxAdapter(config,new IyzicoClient(transport));
 }
 
-for(const operation of ['authorize','capture','refund','retrieve']){
+for(const operation of ['authorize','direct_charge','capture','refund','retrieve']){
   test(`Aşama 2: ${operation} imzalı ve bağlı başarılı yanıtı doğrular`,async()=>{
-    const result=await adapterFor(signed(operation))[operation](inputs[operation]);
+    const method=operation==='direct_charge'?'directCharge':operation;
+    const result=await adapterFor(signed(operation))[method](inputs[operation]);
     assert.equal(result.outcome,'succeeded');
     assert.equal(result.signatureVerified,true);
     assert.equal(result.paymentId,'payment-1');
@@ -58,24 +60,26 @@ for(const operation of ['authorize','capture','refund','retrieve']){
   });
 
   test(`Aşama 2: ${operation} imzasız sağlayıcı hatasını terminal saymaz`,async()=>{
+    const method=operation==='direct_charge'?'directCharge':operation;
     const result=await adapterFor({status:'failure',conversationId:context.conversationId,
-      errorCode:'provider_declined',retryable:false})[operation](inputs[operation]);
+      errorCode:'provider_declined',retryable:false})[method](inputs[operation]);
     assert.equal(result.outcome,'unknown');
     assert.equal(result.signatureVerified,false);
     assert.equal(result.errorCode,'provider_declined');
   });
 
   test(`Aşama 2: ${operation} hatalı imza, eksik alan ve belirsiz transportu unknown yapar`,async()=>{
+    const method=operation==='direct_charge'?'directCharge':operation;
     const badSignature=await adapterFor({...signed(operation),signature:'0'.repeat(64)})
-      [operation](inputs[operation]);
+      [method](inputs[operation]);
     assert.equal(badSignature.outcome,'unknown');
     assert.equal(badSignature.errorCode,'invalid_response_signature');
     const missingResponse={...signed(operation)};
     delete missingResponse.paymentId;
-    const missing=await adapterFor(missingResponse)[operation](inputs[operation]);
+    const missing=await adapterFor(missingResponse)[method](inputs[operation]);
     assert.equal(missing.outcome,'unknown');
     const timeout=await adapterFor(new IyzicoError('iyzico_transport_unknown','unknown',true,'unknown'))
-      [operation](inputs[operation]);
+      [method](inputs[operation]);
     assert.equal(timeout.outcome,'unknown');
     assert.equal(timeout.retryable,true);
   });
@@ -86,19 +90,22 @@ test('Aşama 2: istemci doğru endpointleri ve iptal/iade ayrımını korur',asy
   const failure={status:'failure',conversationId:context.conversationId,errorCode:'declined'};
   const adapter=adapterFor(failure,requests);
   await adapter.authorize(inputs.authorize);
+  await adapter.directCharge(inputs.direct_charge);
   await adapter.capture(inputs.capture);
   await adapter.cancel(inputs.cancel);
   await adapter.refund(inputs.refund);
   await adapter.retrieve(inputs.retrieve);
-  assert.deepEqual(requests.map(x=>x.path),['/payment/preauth','/payment/postauth','/payment/cancel',
+  assert.deepEqual(requests.map(x=>x.path),['/payment/preauth','/payment/auth','/payment/postauth','/payment/cancel',
     '/payment/refund','/payment/detail']);
-  assert.equal(requests[2].payload.paymentId,'payment-1');
-  assert.equal(requests[2].payload.paymentTransactionId,undefined);
-  assert.equal(requests[3].payload.paymentTransactionId,'transaction-1');
-  assert.equal(requests[3].payload.price,'10.00');
+  assert.equal(requests[3].payload.paymentId,'payment-1');
+  assert.equal(requests[3].payload.paymentTransactionId,undefined);
+  assert.equal(requests[4].payload.paymentTransactionId,'transaction-1');
+  assert.equal(requests[4].payload.price,'10.00');
+  assert.equal(requests[1].payload.price,'10.00');
   assert.equal(requests[1].payload.paidPrice,'10.00');
-  assert.equal(requests[4].payload.paymentConversationId,undefined);
-  assert.equal(requests[4].payload.conversationId,context.conversationId);
+  assert.equal(requests[2].payload.paidPrice,'10.00');
+  assert.equal(requests[5].payload.paymentConversationId,undefined);
+  assert.equal(requests[5].payload.conversationId,context.conversationId);
 });
 
 test('Aşama 5.5: boya teklif tutarı PreAuth alanlarında kuruş kaybı olmadan korunur',async()=>{
@@ -181,12 +188,14 @@ test('Aşama 5.5: retrieve sağlayıcı lookup hatası SQL ile uyumlu unknown ol
 test('Aşama 2: sağlayıcı referansları imza geçse bile yerel işlemle eşleşmelidir',async()=>{
   const cases=[
     ['authorize',signed('authorize',{basketId:'other-basket'}),'basket_reference_mismatch'],
+    ['direct_charge',signed('direct_charge',{basketId:'other-basket'}),'basket_reference_mismatch'],
     ['capture',signed('capture',{paymentId:'other-payment'}),'payment_reference_mismatch'],
     ['refund',signed('refund',{paymentTransactionId:'other-transaction'}),'transaction_reference_mismatch'],
     ['retrieve',signed('retrieve',{paymentId:'other-payment'}),'payment_reference_mismatch'],
   ];
   for(const [operation,response,code] of cases){
-    const result=await adapterFor(response)[operation](inputs[operation]);
+    const method=operation==='direct_charge'?'directCharge':operation;
+    const result=await adapterFor(response)[method](inputs[operation]);
     assert.equal(result.outcome,'unknown');
     assert.equal(result.errorCode,code);
   }
