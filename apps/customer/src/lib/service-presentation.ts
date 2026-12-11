@@ -1,5 +1,6 @@
 import type {Candidate} from './diagnostic-state';
 import type {BoilerPrice} from './boiler-supabase';
+import type {BoilerMaximumPrice} from './boiler-maximum-price';
 import type {PriceSource} from './part-pricing';
 import type {calculateOMF} from './omf-engine';
 import type {ServiceCategory} from './service-categories';
@@ -17,6 +18,7 @@ export interface ServiceResponse {
   diagnosticEvidence:unknown[]; diagnosticStatus:string; researchStatus:string;
   canRouteTechnician:boolean; isReadyForPrice:boolean; pricingStatus:string;
   pricingData:BoilerPrice|null; estimatedPrice:string|null; priceSource:PriceSource|null;
+  maximumPrice?:BoilerMaximumPrice|null;
   deterministicOMF:ReturnType<typeof calculateOMF>|null; confidence:number;
   faultTitle:string|null; basePartPrice:number; technicalSource:{title:string;url:string;page:number|null}|null;
   paintingQuote?:PaintingQuote|null;
@@ -39,7 +41,7 @@ function priceRange(min:number|null,max:number|null,currency:string){
   const value=min??max;return value!==null&&Number.isFinite(value)?money(value,currency):null;
 }
 export function servicePricePresentation(reply:Pick<ServiceResponse,'resultState'|'estimatedPrice'|'pricingData'|'deterministicOMF'> &
-  Partial<Pick<ServiceResponse,'category'|'cleaningQuote'>>):ServicePricePresentation|null {
+  Partial<Pick<ServiceResponse,'category'|'cleaningQuote'|'maximumPrice'>>):ServicePricePresentation|null {
   if(reply.resultState==='painting_manual_review')return {title:'Fiyat',amount:null,lines:[]};
   if(!terminalPriceStates.has(reply.resultState))return null;
   if(reply.resultState==='uncertain_price'||reply.resultState==='pricing_missing')return {title:'Fiyat',amount:null,lines:[]};
@@ -52,6 +54,15 @@ export function servicePricePresentation(reply:Pick<ServiceResponse,'resultState
       {label:'Gerekli personel',value:`${reply.cleaningQuote.personnel} kişi`},
     ] : [],
   };
+  const maximum=reply.resultState==='priced_candidate'?reply.maximumPrice:null;
+  if(maximum&&Number.isFinite(maximum.totalAmount)&&maximum.totalAmount>0){
+    // T152: the customer sees the ceiling before the visit, with its worst-case components.
+    const lines=[{label:'İşçilik (en fazla)',value:money(maximum.laborMax,'TRY')}];
+    if(maximum.partMax>0)lines.push({label:'Parça (en fazla)',value:money(maximum.partMax,'TRY')});
+    if(maximum.serviceFee>0)lines.push({label:'Hizmet bedeli',value:money(maximum.serviceFee,'TRY')});
+    lines.push({label:'Not',value:'Ön teşhise dayanır; usta bu tutarı onayınız olmadan aşamaz.'});
+    return {title:'Maksimum servis tutarı',amount:money(maximum.totalAmount,'TRY'),lines};
+  }
   const total=reply.deterministicOMF?.breakdown.total;
   const amount=reply.estimatedPrice||(typeof total==='number'&&Number.isFinite(total)?money(total,'TRY'):null);
   if(amount)return {title:'Tahmini servis tutarı',amount,lines:[]};

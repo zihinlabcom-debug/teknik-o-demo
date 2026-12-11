@@ -2,6 +2,7 @@ import 'server-only';
 import {adminSupabase} from '@/lib/account-supabase';
 import {OperationError} from '@/lib/operation-error';
 import {requireRole,requireId,failDb} from '@/lib/operation-guard';
+import {boilerTechnicianSummary} from '../../../../src/lib/service-request-assessment-display';
 import {captureCompletedIyzicoJob,prepareIyzicoJobCompletion} from '@/lib/finance/iyzico-job-capture';
 
 export {OperationError,operationErrorResponse} from '@/lib/operation-error';
@@ -190,7 +191,7 @@ export async function technicianOffers(limit?:50){
   const [{data:reqs},{data:quotes},{data:exclusions,error:exclusionError}]=await Promise.all([
     requestIds.length
       ?db.from('service_requests')
-        .select('id,category_id,address_id,created_at')
+        .select('id,category_id,address_id,created_at,assessment_snapshot')
         .in('id',requestIds)
       :Promise.resolve({data:[]}),
 
@@ -212,7 +213,13 @@ export async function technicianOffers(limit?:50){
     .filter(d=>!excludedRequests.has(d.service_request_id))
     .map(d=>({
       ...d,
-      request:(reqs??[]).find(r=>r.id===d.service_request_id)??null,
+      ...(()=>{
+        const found=(reqs??[]).find(r=>r.id===d.service_request_id)??null;
+        if(!found)return {request:null,diagnosisSummary:[]};
+        // T152: only the derived, PII-free preliminary summary leaves the server; never the raw snapshot.
+        const {assessment_snapshot:snapshot,...request}=found;
+        return {request,diagnosisSummary:boilerTechnicianSummary(snapshot)};
+      })(),
       quote:(quotes??[]).find(q=>q.id===d.quote_id)??null,
     }))
     .filter(x=>x.quote?.status==='accepted');

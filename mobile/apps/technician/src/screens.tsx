@@ -1942,6 +1942,18 @@ function OwnOfferDetails({ id }: { id: string }) {
                 })
               : "Fiyat bilgisi doğrulanamadı"}
           </Text>
+          {offer.diagnosisSummary && offer.diagnosisSummary.length ? (
+            <View accessibilityLabel="Ön teşhis özeti">
+              <Text style={s.text}>
+                Ön teşhis özeti (kesin değildir; arıza yerinde doğrulanır). Gösterilen tutar müşterinin onayladığı üst sınırdır.
+              </Text>
+              {offer.diagnosisSummary.map((row) => (
+                <Text key={row.label} style={s.text}>
+                  {row.label}: {row.value}
+                </Text>
+              ))}
+            </View>
+          ) : null}
           <Text style={s.text}>
             Teklifin geçerliliği, uygunluğunuz ve atama durumu kabul sırasında
             sunucuda doğrulanır. Özel müşteri adresi ve iletişimi bu aşamada

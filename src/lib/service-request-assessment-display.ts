@@ -113,6 +113,35 @@ export function assessmentDetailRows(snapshot:unknown):Row[]{
       if(value)add(text(value.evidenceGroup)??'Müşteri cevabı',text(value.answerKey));
     }
     add('Fiyatlamaya esas parça',text(outcome?.verifiedPart));
+    for(const row of boilerOutcomeRows(outcome))rows.push(row);
   }
   return rows;
+}
+
+// T152: preliminary kombi diagnosis summary (no customer identity or address) and the price ceiling.
+const resultLabels:Record<string,string>={priced_candidate:'Ön teşhis + maksimum fiyat',pricing_missing:'Ön teşhis, fiyat kuralı eksik',
+  uncertain_price:'Ön teşhis belirsiz, yerinde inceleme',safety_stop:'Güvenlik nedeniyle durduruldu',service_unavailable:'Teknik veri erişilemedi'};
+function boilerOutcomeRows(outcome:Record<string,unknown>|null):Row[]{
+  if(!outcome)return [];
+  const out:Row[]=[];const add=(label:string,value:string|null)=>{if(value)out.push({label,value});};
+  add('Teşhis sonucu',option(outcome.resultState,resultLabels));
+  if(Array.isArray(outcome.candidates)){
+    const list=outcome.candidates.slice(0,5).flatMap(item=>{const v=object(item);const name=text(v?.name),p=number(v?.probability);
+      return name&&p?[name+' (%'+p+')']:[];});
+    if(list.length)add('Olası arızalar (göreli ağırlık)',list.join(', '));
+  }
+  const max=object(outcome.maximumPrice);
+  if(max&&typeof max.totalAmount==='number'&&Number.isFinite(max.totalAmount)&&max.totalAmount>0){
+    add('Maksimum servis tutarı',number(max.totalAmount)+' TL');
+    add('Üst sınırı belirleyen işlem',text(max.governingOperation));
+  }
+  if(outcome.preliminary===true)add('Teşhis niteliği','Ön teşhis; kesin arıza yerinde doğrulanır');
+  return out;
+}
+export function boilerTechnicianSummary(snapshot:unknown):Row[]{
+  const root=object(snapshot);if(!root||root.category!=='boiler')return [];
+  const device=object(root.device),rows:Row[]=[];
+  for(const [label,value] of [['Marka',device?.brand],['Model',device?.model],['Hata kodu',device?.errorCode]] as const){
+    const v=text(value);if(v)rows.push({label,value:v});}
+  return [...rows,...boilerOutcomeRows(object(root.outcome))].slice(0,12);
 }

@@ -15,6 +15,9 @@
 //
 // Usage:
 //   node scripts/t151-migration-guard.mjs --project-ref <ref> --history <snapshot.json> [--pending <file> ...] [--ci]
+//        [--privileges <privilege-snapshot.json>]                     (T152: required for a non-empty dry-run plan)
+//   node scripts/t151-migration-guard.mjs --verify-after --project-ref <ref> --history <after.json> --pending <file> ...
+//        [--privileges <after-privileges.json>]                       (T152: post-apply verification)
 // Output: a JSON plan on stdout. Exit 0 = allowed (dry-run plan only), 2 = refused, 1 = usage error.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import {fileURLToPath} from 'node:url';
 
@@ -74,13 +77,66 @@ export function checkPending(manifest,head,files,{migrationsDir=path.join(repo,'
   return plan;
 }
 
-export function evaluate({manifest,projectRef,linkedRef,snapshot,pending=[],ci=false,migrationsDir}){
+export function evaluate({manifest,projectRef,linkedRef,snapshot,pending=[],ci=false,migrationsDir,privileges,rollbackDir,strict=false}){
   checkTarget(manifest,{projectRef,linkedRef});
   const head=checkHistory(manifest,snapshot);
   const plan=checkPending(manifest,head,pending,{migrationsDir});
+  // T152: in strict mode (the CLI default outside --ci) a non-empty plan also needs the applier/permission
+  // snapshot and a reviewed rollback file per planned migration.
+  const permission=privileges?checkPrivileges(privileges,{phase:'before'}):null;
+  const rollback=plan.length&&strict?rollbackPlan(plan,{rollbackDir}):[];
+  if(plan.length&&strict&&!privileges) refuse('T152_APPLIER_REFUSED','--privileges <snapshot.json> (privilege-snapshot.sql output) is required for a non-empty plan');
   return {status:'allowed',mode:ci?'ci-read-only':'dry-run',project_ref:projectRef,history_head:head,history_entries:manifest.history.length,
-    pending:plan,
+    pending:plan,permission,rollback,
     next:plan.length?'Founder approval required. Apply each file in its own transaction, then append it to history-manifest.json in the same change.':'Nothing to apply.'};
+}
+
+// ---- T152 completion: applier/permission check, post-apply verification, rollback plan ----
+// Privilege snapshot format: output of supabase/hosted-test/privilege-snapshot.sql (read-only).
+export const PRIVILEGE_BASELINE=Object.freeze({applier:'postgres',maxAppRoleMaintenanceTables:0,maxPublicExecFunctions:0});
+export function checkPrivileges(priv,{phase}){
+  if(!priv||typeof priv!=='object') refuse('T152_PRIVILEGES_UNREADABLE','privilege snapshot must be a JSON object');
+  const problems=[];
+  if(phase==='before'){
+    // Schema migrations on TEST run as the table owner; any other applier changes object ownership and grants.
+    if(priv.current_user!==PRIVILEGE_BASELINE.applier) problems.push(`applier is ${priv.current_user}, expected ${PRIVILEGE_BASELINE.applier}`);
+    if(priv.can_create_in_public!==true) problems.push('applier cannot create in schema public');
+  }
+  if(Array.isArray(priv.rls_off_tables)&&priv.rls_off_tables.length) problems.push(`RLS disabled on ${priv.rls_off_tables.join(',')}`);
+  if(Array.isArray(priv.secdef_without_search_path)&&priv.secdef_without_search_path.length)
+    problems.push(`SECURITY DEFINER without search_path: ${priv.secdef_without_search_path.join(',')}`);
+  if(phase==='after'){
+    if((priv.app_role_maintenance_tables??[]).length>PRIVILEGE_BASELINE.maxAppRoleMaintenanceTables)
+      problems.push(`anon/authenticated still hold TRUNCATE/REFERENCES/TRIGGER/MAINTAIN on ${priv.app_role_maintenance_tables.length} tables`);
+    if((priv.public_exec_functions??[]).length>PRIVILEGE_BASELINE.maxPublicExecFunctions)
+      problems.push(`PUBLIC can execute ${priv.public_exec_functions.join(',')}`);
+  }
+  if(problems.length) refuse(phase==='before'?'T152_APPLIER_REFUSED':'T152_PRIVILEGE_REGRESSION',problems.join('; '));
+  return {phase,checked:true};
+}
+
+// After an approved apply: the live history must be exactly the manifest plus the planned files, in order,
+// and nothing that was already applied may have changed.
+export function verifyAfter(manifest,snapshot,planned){
+  if(!Array.isArray(snapshot)) refuse('T151_HISTORY_UNREADABLE','snapshot must be a JSON array');
+  const plannedVersions=planned.map(p=>p.version);
+  const base=snapshot.filter(r=>!plannedVersions.includes(String(r.version)));
+  checkHistory(manifest,base);
+  const live=new Map(snapshot.map(r=>[String(r.version),r]));
+  const missing=planned.filter(p=>!live.has(p.version)||live.get(p.version).name!==path.basename(p.file,'.sql').slice(15));
+  if(missing.length) refuse('T152_APPLY_UNVERIFIED',`not recorded as planned: ${missing.map(p=>p.version).join(',')}`);
+  return {status:'verified',history_entries:snapshot.length,
+    next:'Append the applied records (version, name, md5 of statements) to history-manifest.json and history/*.json in the same change.'};
+}
+
+// Rollback is never automatic: each planned file must ship a reviewed rollback under supabase/hosted-test/rollback/.
+export function rollbackPlan(planned,{rollbackDir=path.join(repo,'supabase/hosted-test/rollback')}={}){
+  return planned.map(p=>{
+    const file=path.join(rollbackDir,path.basename(p.file,'.sql')+'.rollback.sql');
+    if(!fs.existsSync(file)) refuse('T152_ROLLBACK_MISSING',`${path.basename(p.file)} has no reviewed rollback file`);
+    return {version:p.version,rollback:path.relative(repo,file).replace(/\\/g,'/'),
+      procedure:'Separate explicit approval; run in one transaction as postgres; then mark the version reverted with `supabase migration repair --status reverted <version>`; re-run --verify-after with the manifest.'};
+  });
 }
 
 function readLinkedRef(){
@@ -95,11 +151,20 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     else if(a==='--pending') opt.pending.push(args[++i]);
     else if(a==='--ci') opt.ci=true;
     else if(a==='--manifest') opt.manifest=args[++i];
+    else if(a==='--privileges') opt.privileges=args[++i];
+    else if(a==='--verify-after') opt.verifyAfter=true;
     else {console.error(`unknown argument ${a}`);process.exit(1);}}
   if(!opt.history){console.error('--history <snapshot.json> is required (output of supabase/hosted-test/history-snapshot.sql)');process.exit(1);}
   try{
-    const result=evaluate({manifest:loadManifest(opt.manifest),projectRef:opt.projectRef,linkedRef:readLinkedRef(),
-      snapshot:JSON.parse(fs.readFileSync(opt.history,'utf8')),pending:opt.pending,ci:opt.ci});
+    const manifest=loadManifest(opt.manifest),snapshot=JSON.parse(fs.readFileSync(opt.history,'utf8'));
+    const privileges=opt.privileges?JSON.parse(fs.readFileSync(opt.privileges,'utf8')):undefined;
+    let result;
+    if(opt.verifyAfter){
+      checkTarget(manifest,{projectRef:opt.projectRef,linkedRef:readLinkedRef()});
+      const planned=checkPending({...manifest,history:manifest.history},manifest.history.map(e=>e.version).sort().at(-1),opt.pending);
+      result=verifyAfter(manifest,snapshot,planned);
+      if(privileges) result.permission=checkPrivileges(privileges,{phase:'after'});
+    }else result=evaluate({manifest,projectRef:opt.projectRef,linkedRef:readLinkedRef(),snapshot,pending:opt.pending,ci:opt.ci,privileges,strict:!opt.ci});
     console.log(JSON.stringify(result,null,1));
   }catch(e){
     if(e instanceof GuardRefusal){console.log(JSON.stringify({status:'refused',code:e.code,detail:e.detail},null,1));process.exit(2);}

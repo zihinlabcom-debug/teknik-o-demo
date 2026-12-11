@@ -4,8 +4,11 @@
 # as role postgres, and recorded in supabase_migrations.schema_migrations exactly as Hosted TEST stores them.
 # The container has --network none and a random password; only names starting with hizmetpey-t151- are accepted.
 # usage: tests/t151-db-alignment/build-replica.sh [container-name]
+# T152: records after REPLICA_HEAD (default 20261211150000, the state the T151 packages are pinned to) are skipped;
+# set REPLICA_HEAD=99999999999999 to replicate the full current TEST history.
 set -o pipefail; export MSYS_NO_PATHCONV=1
 D=${T151_DOCKER:-/d/DockerDesktop-T111/app/resources/bin/docker.exe}
+REPLICA_HEAD=${REPLICA_HEAD:-20261211150000}
 IMAGE=${T151_IMAGE:-public.ecr.aws/supabase/postgres:17.11.0.002}
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd); C=${1:-hizmetpey-t151-replica-20261211}
 case "$C" in hizmetpey-t151-*) ;; *) echo "refusing container name $C (must start with hizmetpey-t151-)"; exit 2;; esac
@@ -18,6 +21,7 @@ for i in $(seq 1 80); do s=$("$D" inspect -f '{{.State.Health.Status}}' "$C"); [
 "$D" exec -i "$C" psql -X -q -v ON_ERROR_STOP=1 -U supabase_admin -d postgres < "$HERE/platform-stub.sql" || exit 1
 n=0
 for j in $(ls "$REPO/supabase/hosted-test/history"/*.json | sort); do b=$(basename "$j" .json)
+  [ "${b:0:14}" \> "$REPLICA_HEAD" ] && continue
   node -e "const s=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));process.stdout.write('begin;\n'+s.join(';\n')+';\ncommit;\n')" "$(mpath "$j")" \
     | "$D" exec -i "$C" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres > /dev/null 2>"$HERE/.last-error" \
     || { echo "FAIL $b"; grep -m4 -E "ERROR|CONTEXT" "$HERE/.last-error"; exit 1; }

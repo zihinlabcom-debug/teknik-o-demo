@@ -15,9 +15,11 @@ const migrations=fs.readdirSync(path.join(repo,'supabase/migrations')).filter(f=
 const mig=f=>path.join(repo,'supabase/migrations',f);
 const refusal=(fn,code)=>assert.throws(fn,e=>e instanceof GuardRefusal&&e.code===code,`expected ${code}`);
 
-test('hosted TEST history: 14 byte-exact records whose md5 matches the manifest', ()=>{
+test('hosted TEST history: 15 byte-exact records whose md5 matches the manifest (14 at T151 + approved T152 apply)', ()=>{
   assert.equal(manifest.project_ref,TEST_REF);
-  assert.equal(manifest.history.length,14);
+  assert.equal(manifest.history.length,15);
+  assert.equal(manifest.history[13].version,'20261211150000');
+  assert.equal(manifest.history[14].version,'20261211160000');
   for(const e of manifest.history){
     const st=JSON.parse(fs.readFileSync(path.join(repo,'supabase/hosted-test',e.file),'utf8'));
     assert.equal(md5(st.join('\n;\n')),e.md5_statements,e.file);
@@ -37,12 +39,22 @@ test('T137: the three records are recovered as SQL derived verbatim from TEST hi
   }
 });
 
-test('migration accounting: all 104 repo files are either applied on TEST (10) or legacy (94), none unaccounted', ()=>{
-  assert.equal(migrations.length,104);
+// T152: new schema files after the applied head are listed explicitly as pending (awaiting a separate TEST approval).
+// The T152 security migration was applied to TEST with approval on 2026-12-11, so it now counts as applied:
+// the 104 files that existed at T151 stay accounted exactly as before (10 applied + 94 legacy), plus 1 applied T152 file.
+const PENDING_AFTER_HEAD=[];
+const APPLIED_AFTER_T151=['20261211160000_t152_revoke_app_role_table_maintenance_privileges.sql'];
+test('migration accounting: all 105 repo files are either applied on TEST (10 + 1 T152) or legacy (94), none unaccounted', ()=>{
+  assert.equal(migrations.length,104+APPLIED_AFTER_T151.length+PENDING_AFTER_HEAD.length);
+  for(const f of PENDING_AFTER_HEAD){
+    assert.ok(migrations.includes(f),f);
+    assert.deepEqual(evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[mig(f)]}).pending.map(x=>x.version),[f.slice(0,14)]);
+  }
   const applied=new Set(manifest.history.filter(e=>e.repo_migration).map(e=>path.basename(e.repo_migration)));
-  assert.equal(applied.size,10);
+  assert.equal(applied.size,10+APPLIED_AFTER_T151.length);
+  for(const f of APPLIED_AFTER_T151) assert.ok(applied.has(f),f);
   for(const f of applied) assert.ok(migrations.includes(f),f);
-  const legacy=migrations.filter(f=>!applied.has(f));
+  const legacy=migrations.filter(f=>!applied.has(f)&&!PENDING_AFTER_HEAD.includes(f));
   assert.equal(legacy.length,94);
   // Every legacy file is refused by the guard, so it can never be re-run by accident.
   for(const f of legacy) refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[mig(f)]}),'T151_LEGACY_MIGRATION');
@@ -52,7 +64,7 @@ test('migration accounting: all 104 repo files are either applied on TEST (10) o
 test('guard: matching TEST history yields a dry-run plan with nothing to apply', ()=>{
   const r=evaluate({manifest,projectRef:TEST_REF,linkedRef:TEST_REF,snapshot:liveSnapshot()});
   assert.equal(r.status,'allowed'); assert.equal(r.mode,'dry-run'); assert.deepEqual(r.pending,[]);
-  assert.equal(r.history_head,'20261211150000');
+  assert.equal(r.history_head,'20261211160000');
   assert.equal(evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),ci:true}).mode,'ci-read-only');
 });
 
@@ -100,7 +112,10 @@ test('kombi package: deterministic, pinned to its sources and data-only', ()=>{
   assert.equal(md5(a),md5(b));
   assert.equal(pm.seeds.length,27);
   assert.equal(pm.target.project_ref,TEST_REF);
-  assert.deepEqual(pm.target.expected_history.map(h=>[h.version,h.md5]),manifest.history.map(e=>[e.version,e.md5_statements]));
+  // The package was pinned to (and applied on) the 14-record history; later approved records only append after it.
+  assert.equal(pm.target.expected_history.length,14);
+  assert.deepEqual(pm.target.expected_history.map(h=>[h.version,h.md5]),manifest.history.slice(0,14).map(e=>[e.version,e.md5_statements]));
+  assert.ok(manifest.history.slice(14).every(e=>e.version>pm.target.expected_history.at(-1).version));
   assert.deepEqual(Object.fromEntries(Object.entries(pm.expected_fingerprint).map(([k,v])=>[k,v.rows])),
     {boiler_model_aliases:392,boiler_model_families:141,boiler_official_models:229,boiler_fault_candidates:10862,
      boiler_question_effects:8445,official_error_codes_raw:6064,boiler_diagnostic_questions:15});

@@ -364,7 +364,12 @@ test('customer-supported leader still enters the existing verification and store
     assert.equal(priced.resultState,'priced_candidate');
     assert.deepEqual(priced.candidateProbabilities.map(item=>item.probability),[80,20]);
     assert.deepEqual(priced.pricingData,storedPrice);
-    assert.deepEqual(calls.pricing,['c0']);
+    // T152: the visit maximum covers every plausible candidate (80% leader + 20% runner-up),
+    // so both candidates' stored prices are read; previously only the leader was read.
+    assert.deepEqual(calls.pricing,['c0','c1']);
+    assert.equal(priced.isReadyForPrice,true);
+    assert.equal(priced.maximumPrice.totalAmount,200);
+    assert.equal(priced.maximumPrice.governingPricingId,'price-id');
   }finally{if(saved===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=saved;}
 });
 

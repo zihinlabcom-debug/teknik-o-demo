@@ -36,7 +36,9 @@ export async function readOwnOffer(id:string){
     const category=offer.request?.category_id?await adminSupabase().from('service_categories').select('name').eq('id',offer.request.category_id).maybeSingle():{data:null,error:null};
     if(category.error)throw new MobileError(503,'offer_unavailable');
     const amount=Number(offer.quote?.total_amount);
-    return {id:offer.id,status:window.status,expiresAt:window.expiresAt,serverNow:window.serverNow,canAccept:window.canAccept,canDecline:window.canDecline,category:category.data?.name??null,totalAmount:Number.isFinite(amount)&&amount>0?amount:null,currency:offer.quote?.currency==='TRY'?'TRY':null};
+    return {id:offer.id,status:window.status,expiresAt:window.expiresAt,serverNow:window.serverNow,canAccept:window.canAccept,canDecline:window.canDecline,category:category.data?.name??null,totalAmount:Number.isFinite(amount)&&amount>0?amount:null,currency:offer.quote?.currency==='TRY'?'TRY':null,
+        // T152: preliminary kombi diagnosis and price ceiling; no customer identity or address.
+        diagnosisSummary:Array.isArray((offer as {diagnosisSummary?:unknown}).diagnosisSummary)?(offer as {diagnosisSummary:{label:string;value:string}[]}).diagnosisSummary:[]};
 }
 export async function runOwnJobCommand(id:string,command:unknown,body:unknown){
     if(mobileAccount()?.role!=='technician')throw new MobileError(403,'account_unavailable');

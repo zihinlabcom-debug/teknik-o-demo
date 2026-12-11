@@ -81,7 +81,17 @@ export function serviceRequestAssessment(state:CategoryConversationState){
       customerAnswers:(boiler?.answers??[]).map(answer=>({questionId:answer.questionId,
         answerKey:answer.answerKey,evidenceGroup:answer.evidenceGroup})),
       outcome:{resultState:final.resultState,verifiedPart,
-        ...(verifiedPart?{technicalSource:final.technicalSource,priceSource:final.priceSource}:{})}};
+        ...(verifiedPart?{technicalSource:final.technicalSource,priceSource:final.priceSource}:{}),
+        // T152: preliminary diagnosis and its price ceiling travel with the request for technician and admin.
+        preliminary:true,
+        // Candidate names are stored only as the provenance of an accepted maximum price; otherwise they stay
+        // transient (see service-request-assessment.test.mjs) and the request cannot be created anyway.
+        candidates:final.resultState!=='priced_candidate'||!final.maximumPrice?[]:(final.candidateProbabilities??[]).filter(item=>typeof item?.name==='string'&&item.name.length<=160&&
+          Number.isFinite(item.probability)).slice(0,5).map(item=>({name:item.name,probability:item.probability})),
+        maximumPrice:final.resultState==='priced_candidate'&&final.maximumPrice?{currency:'TRY',
+          totalAmount:final.maximumPrice.totalAmount,laborMax:final.maximumPrice.laborMax,partMax:final.maximumPrice.partMax,
+          serviceFee:final.maximumPrice.serviceFee,governingOperation:final.maximumPrice.governingOperation,
+          coveredProbability:final.maximumPrice.coveredProbability}:null}};
   }
   return null;
 }

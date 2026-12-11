@@ -1,4 +1,5 @@
 import type {CategoryConversationState} from './service-conversation';
+import {validBoilerMaximumPrice} from './boiler-maximum-price';
 
 export interface AcceptedMaximumPrice {
   currency:'TRY';
@@ -32,6 +33,19 @@ export function acceptedMaximumPrice(state:CategoryConversationState):AcceptedMa
     if(total===null||total===undefined||total<=0)return null;
     return {currency:'TRY',subtotal:total,serviceFee:0,totalAmount:total,
       breakdown:{source:'cleaning_quote',...quote}};
+  }
+
+  // T152: catalog-backed maximum over every plausible boiler candidate.
+  if(state.category==='boiler'&&final.resultState==='priced_candidate'&&final.isReadyForPrice===true&&
+    final.canRouteTechnician===true&&validBoilerMaximumPrice(final.maximumPrice)){
+    const max=final.maximumPrice;
+    const total=cents(max.totalAmount),fee=cents(max.serviceFee);
+    if(total===null||total<=0||fee===null||fee>total)return null;
+    return {currency:'TRY',subtotal:cents(total-fee)!,serviceFee:fee,totalAmount:total,
+      breakdown:{source:'boiler_maximum_price',basis:max.basis,laborMax:max.laborMax,partMax:max.partMax,
+        governingCandidateId:max.governingCandidateId,governingPricingId:max.governingPricingId,
+        governingOperation:max.governingOperation,coveredProbability:max.coveredProbability,
+        coveredCandidates:max.coveredCandidates}};
   }
 
   if(state.category==='boiler'&&final.isReadyForPrice===true&&final.canRouteTechnician===true&&

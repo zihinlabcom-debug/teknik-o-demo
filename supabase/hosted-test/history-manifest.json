@@ -126,6 +126,14 @@
    "md5_statements": "f94971952fc47bdbddaa623005d93e39",
    "file": "history/20261211150000_t149_full_refund_terminal_close.json",
    "repo_migration": "supabase/migrations/20261211150000_t149_full_refund_terminal_close.sql"
+  },
+  {
+   "version": "20261211160000",
+   "name": "t152_revoke_app_role_table_maintenance_privileges",
+   "statements": 1,
+   "md5_statements": "ecb1348ecf992271f4e87a150953ef29",
+   "file": "history/20261211160000_t152_revoke_app_role_table_maintenance_privileges.json",
+   "repo_migration": "supabase/migrations/20261211160000_t152_revoke_app_role_table_maintenance_privileges.sql"
   }
  ]
 }

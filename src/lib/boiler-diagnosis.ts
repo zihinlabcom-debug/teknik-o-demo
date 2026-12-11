@@ -9,6 +9,7 @@ import { calculateBoilerWeights, consensusQuestionEffects, determineBoilerResult
   PRICE_CANDIDATE_THRESHOLD, selectCandidatePool, type BoilerAnswer, type BoilerQuestion,
   type BoilerCandidateMode, type BoilerQuestionEffect, type BoilerResultState } from './boiler-probability';
 import type { BoilerRepository, BoilerPrice } from './boiler-supabase';
+import {boilerMaximumPrice,pricingCoverage,type BoilerMaximumPrice,type BoilerMaximumPriceResult} from './boiler-maximum-price';
 import { candidateAllowedForFuel, questionAllowedForFuel, type BoilerFuelType } from './boiler-fuel';
 import {suggestBrands,suggestModels,mentionedCatalogModel,type BoilerIdentityCatalog} from './boiler-identity-suggestions';
 import {reviewedBoilerEffects,reviewedBoilerQuestions} from './boiler-effects';
@@ -269,6 +270,7 @@ export async function diagnoseBoiler(message: string, history: BoilerMessage[], 
   }
   const result = async (reply: string, resultState: BoilerResultState, options: {
     assessments?: ReturnType<typeof calculateBoilerWeights>; price?: BoilerPrice | null;
+    maximum?: BoilerMaximumPrice | null; pricingGap?: Exclude<BoilerMaximumPriceResult,{status:'priced'}> | null;
     familyId?: string | null; officialModelId?: string | null; mode?: BoilerCandidateMode | 'none';
   } = {}) => {
     const finished = ['priced_candidate','pricing_missing','uncertain_price','safety_stop'].includes(resultState);
@@ -279,7 +281,8 @@ export async function diagnoseBoiler(message: string, history: BoilerMessage[], 
       questionCompletionPercent: Math.round(state!.totalAskedQuestions / MAX_BOILER_QUESTIONS * 10000) / 100,
       confidenceBasis: { method: 'v1_relative_effect_factors', calibrated: false,
         topRelativeWeight: options.assessments?.length ? Math.max(...options.assessments.map(item => item.probability)) : null,
-        candidateMode: options.mode ?? 'none', resultState,technicalGroups:assessmentGroups },
+        candidateMode: options.mode ?? 'none', resultState,technicalGroups:assessmentGroups,
+        maximumPrice: options.maximum ?? null, pricingGap: options.pricingGap ?? null },
       completedAt: finished ? new Date().toISOString() : null,
       brand: state!.brand, familyId: options.familyId ?? state!.familyId,
       officialModelId: options.officialModelId ?? state!.officialModelId, errorCode: state!.errorCode,
@@ -293,7 +296,10 @@ export async function diagnoseBoiler(message: string, history: BoilerMessage[], 
       researchStatus: options.assessments?.length ? 'verified' : 'not_found',
       diagnosticStatus: resultState === 'safety_stop' ? 'safety_stop' : finished ? 'needs_onsite' : 'diagnosing',
       pricingStatus: resultState === 'pricing_missing' ? 'pricing_missing' : resultState === 'priced_candidate' ? 'available' : resultState,
-      pricingData: options.price ?? null, estimatedPrice: null, isReadyForPrice: false,
+      pricingData: options.price ?? null, estimatedPrice: null,
+      // T152: only a catalog-backed maximum over every plausible candidate opens pricing.
+      maximumPrice: resultState === 'priced_candidate' ? options.maximum ?? null : null,
+      isReadyForPrice: resultState === 'priced_candidate' && !!options.maximum,
       priceSource: null, deterministicOMF: null, confidence: 0, technicalSource: null,
       faultTitle: null, basePartPrice: 0, diagnosticEvidence: state!.answers,
       stopReason: finished ? resultState : null, options: [],
@@ -523,16 +529,27 @@ export async function diagnoseBoiler(message: string, history: BoilerMessage[], 
   const clarifyTiming=canAsk&&!safetyQuestions.length&&!!state.timeline?.needsClarification&&!state.timelineClarificationAsked&&
     !!timingQuestion&&effects.some(e=>e.question_id===timingQuestion.id&&e.effect!=='neutral')&&safeQuestion(timingQuestion.question_text);
   const nextOptions = canAsk ? (safetyQuestions.length ? safetyQuestions : clarifyTiming&&timingQuestion?[timingQuestion]:diagnosticQuestions) : [];
-  const price = !familyConsensus && pricingEvidenceReady && top.probability >= PRICE_CANDIDATE_THRESHOLD ?
-    await repository.getPricing(top.candidateId) : null;
+  let price: BoilerPrice | null = null, maximum: BoilerMaximumPrice | null = null;
+  let pricingGap: Exclude<BoilerMaximumPriceResult,{status:'priced'}> | null = null;
+  if (!familyConsensus && pricingEvidenceReady && top.probability >= PRICE_CANDIDATE_THRESHOLD) {
+    // T152: the visit maximum must cover every plausible candidate, not only the leader.
+    const coverage = pricingCoverage(assessments);
+    const prices = new Map<string, BoilerPrice | null>();
+    for (const item of coverage) prices.set(item.candidateId, await repository.getPricing(item.candidateId));
+    price = prices.get(top.candidateId) ?? null;
+    const computed = boilerMaximumPrice(coverage, prices);
+    if (computed?.status === 'priced') maximum = computed.price; else pricingGap = computed;
+  }
   let resultState = determineBoilerResult(assessments, state.totalAskedQuestions,
-    state.firstThresholdAt, nextOptions.length > 0, price !== null, pricingEvidenceReady);
+    state.firstThresholdAt, nextOptions.length > 0, maximum !== null, pricingEvidenceReady);
   if (familyConsensus && (resultState === 'priced_candidate' || resultState === 'pricing_missing'))
     resultState = 'uncertain_price';
-  if (resultState === 'priced_candidate') return result(`En güçlü doğrulanmış aday ${top.candidateName}. Fiyat bilgisi hazır; usta yönlendirmesi isteyebilirsiniz.`,
-    resultState,{ assessments, price, familyId: device.familyId, officialModelId: device.officialModelId, mode: selected.mode });
-  if (resultState === 'pricing_missing') return result(`En güçlü doğrulanmış aday ${top.candidateName}; ancak güncel fiyat kaydı yok. Fiyat belirsiz, usta yönlendirmesi isteyebilirsiniz.`,
-    resultState,{ assessments, familyId: device.familyId, officialModelId: device.officialModelId, mode: selected.mode });
+  if (resultState === 'priced_candidate') return result(`Ön teşhis: en güçlü doğrulanmış aday ${top.candidateName}. Bu kesin teşhis değildir; arıza yerinde doğrulanır. Olası arızaların tümünü kapsayan maksimum servis tutarı hesaplandı; usta yönlendirmesi isteyebilirsiniz.`,
+    resultState,{ assessments, price, maximum, familyId: device.familyId, officialModelId: device.officialModelId, mode: selected.mode });
+  if (resultState === 'pricing_missing') return result(pricingGap?.status === 'onsite_required'
+    ? `En güçlü doğrulanmış aday ${top.candidateName}; ancak olası arızalardan en az biri için fiyat yalnızca yerinde belirlenebilir. Maksimum tutar gösterilemiyor; usta yönlendirmesi isteyebilirsiniz.`
+    : `En güçlü doğrulanmış aday ${top.candidateName}; ancak olası arızaların tümü için güncel fiyat kaydı yok. Maksimum tutar gösterilemiyor; usta yönlendirmesi isteyebilirsiniz.`,
+    resultState,{ assessments, price, pricingGap, familyId: device.familyId, officialModelId: device.officialModelId, mode: selected.mode });
   if (resultState === 'uncertain_price') return result(familyConsensus && pricingEvidenceReady && top.probability >= PRICE_CANDIDATE_THRESHOLD
     ? 'Ortak aile adayları değerlendirildi; tam model bilinmeden güvenli fiyat verilemiyor. Fiyat belirsiz; usta yönlendirmesi isteyebilirsiniz.'
     : 'Olası arızalar güvenilir biçimde yeterince ayrılamadı. Fiyat belirsiz; usta yönlendirmesi isteyebilirsiniz.',

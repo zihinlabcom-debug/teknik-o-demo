@@ -17,7 +17,7 @@ export interface BoilerPrice {
   id: string; candidate_id: string; operation_name: string; operation_description: string | null;
   pricing_mode: string; currency: string; labor_price_min: number | null; labor_price_max: number | null;
   part_price_min: number | null; part_price_max: number | null; service_fee: number | null;
-  part_name: string | null; valid_from: string | null; valid_until: string | null;
+  part_name: string | null; part_required?: boolean | null; valid_from: string | null; valid_until: string | null;
 }
 export interface BoilerRepository {
   getIdentityCatalog?(): Promise<BoilerIdentityCatalog>;
@@ -183,7 +183,7 @@ export function createSupabaseBoilerRepository(url: string, serviceRoleKey: stri
     async getPricing(candidateId) {
       const today = new Date().toISOString().slice(0, 10);
       const result = await db.from('boiler_repair_pricing')
-        .select('id,candidate_id,operation_name,operation_description,pricing_mode,currency,labor_price_min,labor_price_max,part_price_min,part_price_max,service_fee,part_name,valid_from,valid_until')
+        .select('id,candidate_id,operation_name,operation_description,pricing_mode,currency,labor_price_min,labor_price_max,part_price_min,part_price_max,service_fee,part_name,part_required,valid_from,valid_until')
         .eq('candidate_id', candidateId).eq('is_active', true).order('valid_from', { ascending: false, nullsFirst: false }).limit(100);
       fail(result.error);
       const current = (result.data ?? []).filter(row => (!row.valid_from || row.valid_from <= today) &&
