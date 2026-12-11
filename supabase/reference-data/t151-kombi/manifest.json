@@ -1,0 +1,244 @@
+{
+ "package_version": "t151-kombi-v1",
+ "purpose": "Kombi reference data for Supabase TEST: the 1,422 pre-migration Vaillant raw rows plus the committed kombi seed migrations 20260927000010-20260928000036, as one data-only transaction.",
+ "target": {
+  "project_ref": "ysbaycbflopdmzwfhhnc",
+  "forbidden_refs": [
+   "dvrjwsbfircyngjggdxx",
+   "ygrvtndujbmeatexjdej"
+  ],
+  "expected_history": [
+   {
+    "version": "20261028113719",
+    "name": "t104_hosted_bootstrap_t100_t103_v2",
+    "md5": "b4b8c98736f0a7149b3ba71f610f340a"
+   },
+   {
+    "version": "20261031102054",
+    "name": "t111_central_admin_security",
+    "md5": "f65a2b9a945a10c2688f4d73371bad4b"
+   },
+   {
+    "version": "20261031111559",
+    "name": "t111_verified_multi_authorization_fees",
+    "md5": "b61e710c45b60dd9801c1f6ac440cf33"
+   },
+   {
+    "version": "20261114165951",
+    "name": "t137_mobile_support_preferences",
+    "md5": "9e277233ac57c1e94d1625ccb14b43b3"
+   },
+   {
+    "version": "20261114170206",
+    "name": "t137_mobile_support_preferences_minimal_acl",
+    "md5": "1177fcc06c4fc64d95d25136b1a1270d"
+   },
+   {
+    "version": "20261115150805",
+    "name": "t137_mobile_decline_service_offer",
+    "md5": "ef87d18c1eec02f45367da7eee8f109d"
+   },
+   {
+    "version": "20261209125344",
+    "name": "t142_staging_finance_and_cron_readiness",
+    "md5": "c99b398b0bd9efd34bdc5288807a38d2"
+   },
+   {
+    "version": "20261209125405",
+    "name": "t142_staging_cron_readiness",
+    "md5": "ce18b5e9f4e2144e47cf5b8b5aaa80f8"
+   },
+   {
+    "version": "20261210113828",
+    "name": "t143_direct_additional_charge",
+    "md5": "7801d5e3a7024b088b1e1a7ec7217516"
+   },
+   {
+    "version": "20261210190000",
+    "name": "t144_direct_charge_outcome_and_settlement",
+    "md5": "f09ec24e2b5273155ceec9b32fec0140"
+   },
+   {
+    "version": "20261210230000",
+    "name": "t145_finance_reconciliation_and_capture_fence",
+    "md5": "e8863322bccd255df1575f64bedc9ebd"
+   },
+   {
+    "version": "20261211090000",
+    "name": "t147_refund_context_volatility_regression",
+    "md5": "f2e6af03d34e8e4557c73a6bb14892b5"
+   },
+   {
+    "version": "20261211120000",
+    "name": "t148_refund_context_direct_charge",
+    "md5": "e98c4209e6481e7cbcc6cf728a868bed"
+   },
+   {
+    "version": "20261211150000",
+    "name": "t149_full_refund_terminal_close",
+    "md5": "f94971952fc47bdbddaa623005d93e39"
+   }
+  ]
+ },
+ "raw": {
+  "file": "source/vaillant_v1_raw_1422.csv",
+  "origin": "Desktop/Çalışma Klasörü/Vaillant_Ariza_Verileri_Supabase.csv (2026-09-25 03:54), byte-identical copy",
+  "sha256_lf": "c68642c289b500a10ffdef7143881c0803f4e4809503eeead221fd9165d5c956",
+  "rows": 1422,
+  "columns": [
+   "brand",
+   "official_model",
+   "error_code",
+   "official_description",
+   "official_action",
+   "source_url",
+   "import_batch"
+  ]
+ },
+ "seeds": [
+  {
+   "file": "20260927000010_import_kombi_raw_data.sql",
+   "sha256_lf": "1954cfd1ca23da616f1ee3bbf795accc5f18451d49bb92f022b93ee603987e97"
+  },
+  {
+   "file": "20260927000011_seed_demirdokum_model_identity.sql",
+   "sha256_lf": "2174f7b5c54eb140f812fc0ba612a4cf19080d336b855077d86d9b7c8b3e8342"
+  },
+  {
+   "file": "20260927000012_seed_vaillant_bosch_buderus_warmhaus_model_identity.sql",
+   "sha256_lf": "01c9b932cbac7bb24732aa9756c6d8f2627e4b80d23a4c1d338abd10ac2a4d65"
+  },
+  {
+   "file": "20260927000013_seed_remaining_boiler_model_identity_v2.sql",
+   "sha256_lf": "aaf60a0dd66b7b232248b533c67e706f2dd6c1da3516101445e42b0d1b1d9110"
+  },
+  {
+   "file": "20260927000014_seed_vaillant_ecotec_intro_f28_candidates.sql",
+   "sha256_lf": "241768eaaee0c728d9f84c1f47adb1d7c4493c923adb66afeb2511c20bc757b9"
+  },
+  {
+   "file": "20260927000015_seed_vaillant_ecotec_intro_remaining_candidates.sql",
+   "sha256_lf": "93125f53ba9add860b0a164c9743697efda1b74b0e65549990dabaa59b771606"
+  },
+  {
+   "file": "20260927000016_seed_vaillant_remaining_fault_candidates.sql",
+   "sha256_lf": "b064c19179a6d8b83e85d7c7634220ef3258b34956ec73611ca350e2187ab884"
+  },
+  {
+   "file": "20260927000017_seed_bosch_fault_candidates.sql",
+   "sha256_lf": "0085bf3b90638bc330559f0a3a5eaf16d364fd0575734a9d30ca05ce58b72bdc"
+  },
+  {
+   "file": "20260927000018_seed_buderus_fault_candidates.sql",
+   "sha256_lf": "72669ada3ad39add81f237b3ebcda180006a5985d724bb94c1e79874d2a76d95"
+  },
+  {
+   "file": "20260927000019_seed_demirdokum_fault_candidates.sql",
+   "sha256_lf": "d86f4a8e58343c07184e3febfdbf55ed2e0b5c18e71408685f722ff42cc0f170"
+  },
+  {
+   "file": "20260927000020_seed_ariston_fault_candidates.sql",
+   "sha256_lf": "b2a6fe17d9ac2c102cfd0ae11be97494bb8c6affb00bd56447dea7190807aa0e"
+  },
+  {
+   "file": "20260927000021_seed_baymak_fault_candidates.sql",
+   "sha256_lf": "e4e6948adcc4e2169e4e0a206020449a6a6ed7e97302e21265e801e199f7670a"
+  },
+  {
+   "file": "20260927000022_seed_eca_fault_candidates.sql",
+   "sha256_lf": "9543f68b506e428b82b82c75466cd5d39cd1d2692c6243aa0a83a65e7afa53d7"
+  },
+  {
+   "file": "20260927000023_seed_immergas_alpha_fault_candidates.sql",
+   "sha256_lf": "cf21829febd392278ea5f42880e911460e395bd7ec16351af4b522c79cb4c30f"
+  },
+  {
+   "file": "20260927000024_seed_lambert_fault_candidates.sql",
+   "sha256_lf": "8be9a53e3f0c2022ddb262157db904819fd9f2ed5d525658918c5bd30f3c716a"
+  },
+  {
+   "file": "20260927000025_seed_viessmann_fault_candidates.sql",
+   "sha256_lf": "16edb07fe421c27590629121a8a7571ecd7f95f608d76360e973de8d9051bfb0"
+  },
+  {
+   "file": "20260927000026_seed_warmhaus_fault_candidates.sql",
+   "sha256_lf": "b3164f36f95d6bbe791ebe9d03cc12ff04cdfed00422f975ad19af21aaefb83a"
+  },
+  {
+   "file": "20260927000027_link_vaillant_ecotec_intro_candidates.sql",
+   "sha256_lf": "c99ea5fcf1681df6d7e0f99f9e745ab6a4c75a7b8e57fa70e4ec5a7f4c03a6c7"
+  },
+  {
+   "file": "20260927000028_seed_boiler_question_catalog.sql",
+   "sha256_lf": "0319a9f42753d69884c20d91dc7afb511879f0b79735147d640f8c1b9521be37"
+  },
+  {
+   "file": "20260927000029_seed_boiler_question_effects.sql",
+   "sha256_lf": "289418a93e9dd258f72c028e5d486c356768eb20a6568ebdf58a49ad39113b3b"
+  },
+  {
+   "file": "20260927000030_backfill_boiler_candidate_coverage.sql",
+   "sha256_lf": "f3beec64e757c69bc9804efe8272aab956b2f9979b19ca8de76851951f1f55d1"
+  },
+  {
+   "file": "20260927000031_backfill_boiler_questions_and_effects.sql",
+   "sha256_lf": "62f2f1afce450579b39ff81a52b5d1e6e7f30d3f1909a3e674a6998865a5aba1"
+  },
+  {
+   "file": "20260928000032_import_copa_identity_and_fuel.sql",
+   "sha256_lf": "67fb006b555da8a6bf02935107b7263c4c0edb0f5d7727568b12c0dd5cee58b0"
+  },
+  {
+   "file": "20260928000033_seed_copa_fault_candidates.sql",
+   "sha256_lf": "274fe2f12cb7dd90371afdbb78a6a433264ca7c485ad81b7c24df5a57e792042"
+  },
+  {
+   "file": "20260928000034_seed_copa_question_effects.sql",
+   "sha256_lf": "fcd9f211aded3bc6f52b9947ad16895c7b49ea8edb52fc3d7e91fa5397cdba37"
+  },
+  {
+   "file": "20260928000035_enrich_boiler_action_control_points.sql",
+   "sha256_lf": "3824778c65ccd447bad2b6423b1f010980ec86361ca371017fbd0bc97f5f42d5"
+  },
+  {
+   "file": "20260928000036_enrich_boiler_customer_observations.sql",
+   "sha256_lf": "85902a738b46fe5de739b080d0cb6b535bcbf5e0f7b1999acd83dd62bb63015f"
+  }
+ ],
+ "expected_fingerprint": {
+  "boiler_model_aliases": {
+   "md5": "31ca004ea785d1394c5cfa89008c3acc",
+   "rows": 392
+  },
+  "boiler_model_families": {
+   "md5": "ea4807d72b3b13ea5dd5b86610d3a4b5",
+   "rows": 141
+  },
+  "boiler_official_models": {
+   "md5": "f5b3c511b0a1e2059dcf44a233cae892",
+   "rows": 229
+  },
+  "boiler_fault_candidates": {
+   "md5": "d56a99ea1c3023813cd59d895be7928c",
+   "rows": 10862
+  },
+  "boiler_question_effects": {
+   "md5": "9cfa42ee9a3b7ee1c550f47f9bbff812",
+   "rows": 8445
+  },
+  "official_error_codes_raw": {
+   "md5": "3262b58b254b60468b0c8ca46e88ba13",
+   "rows": 6064
+  },
+  "boiler_diagnostic_questions": {
+   "md5": "88d9f1f57c67d1cf145e6c921e3150f7",
+   "rows": 15
+  }
+ },
+ "locations": {
+  "file": "20260926000003_turkey_locations.sql",
+  "sha256_lf": "d8096ace3c6b06c1b47dc220cc61bd9bce6f6292fbe660f1d3e3fa86dfe4a6ba",
+  "cities": 81,
+  "districts": 973
+ }
+}

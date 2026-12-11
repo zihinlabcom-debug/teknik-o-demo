@@ -1,0 +1,135 @@
+// T151 — offline checks for the Hosted TEST migration line, the migration guard and the kombi reference-data package.
+// No database, no network. The database-level scenario lives in tests/t151-db-alignment/scenario.sh.
+import test from 'node:test'; import assert from 'node:assert/strict';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {evaluate,loadManifest,GuardRefusal,PROTECTED_REFS} from '../scripts/t151-migration-guard.mjs';
+import {build,buildRollback,buildLocations,parseCsv} from '../supabase/reference-data/t151-kombi/build-package.mjs';
+
+const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const md5=s=>crypto.createHash('md5').update(s).digest('hex');
+const manifest=loadManifest();
+const TEST_REF='ysbaycbflopdmzwfhhnc';
+const liveSnapshot=()=>manifest.history.map(e=>({version:e.version,name:e.name,md5:e.md5_statements}));
+const migrations=fs.readdirSync(path.join(repo,'supabase/migrations')).filter(f=>f.endsWith('.sql')).sort();
+const mig=f=>path.join(repo,'supabase/migrations',f);
+const refusal=(fn,code)=>assert.throws(fn,e=>e instanceof GuardRefusal&&e.code===code,`expected ${code}`);
+
+test('hosted TEST history: 14 byte-exact records whose md5 matches the manifest', ()=>{
+  assert.equal(manifest.project_ref,TEST_REF);
+  assert.equal(manifest.history.length,14);
+  for(const e of manifest.history){
+    const st=JSON.parse(fs.readFileSync(path.join(repo,'supabase/hosted-test',e.file),'utf8'));
+    assert.equal(md5(st.join('\n;\n')),e.md5_statements,e.file);
+    assert.equal(st.length,e.statements);
+  }
+});
+
+test('T137: the three records are recovered as SQL derived verbatim from TEST history, outside supabase/migrations', ()=>{
+  const t137=manifest.history.filter(e=>/^t137_/.test(e.name));
+  assert.equal(t137.length,3);
+  for(const e of t137){
+    assert.equal(e.repo_migration,null,'T137 must not silently appear in supabase/migrations');
+    assert.ok(!migrations.some(f=>f.startsWith(e.version)));
+    const st=JSON.parse(fs.readFileSync(path.join(repo,'supabase/hosted-test',e.file),'utf8'));
+    const sql=fs.readFileSync(path.join(repo,'supabase/hosted-test',e.recovered_sql),'utf8');
+    assert.equal(sql,st.join(';\n')+';\n');
+  }
+});
+
+test('migration accounting: all 104 repo files are either applied on TEST (10) or legacy (94), none unaccounted', ()=>{
+  assert.equal(migrations.length,104);
+  const applied=new Set(manifest.history.filter(e=>e.repo_migration).map(e=>path.basename(e.repo_migration)));
+  assert.equal(applied.size,10);
+  for(const f of applied) assert.ok(migrations.includes(f),f);
+  const legacy=migrations.filter(f=>!applied.has(f));
+  assert.equal(legacy.length,94);
+  // Every legacy file is refused by the guard, so it can never be re-run by accident.
+  for(const f of legacy) refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[mig(f)]}),'T151_LEGACY_MIGRATION');
+  for(const f of applied) refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[mig(f)]}),'T151_ALREADY_APPLIED');
+});
+
+test('guard: matching TEST history yields a dry-run plan with nothing to apply', ()=>{
+  const r=evaluate({manifest,projectRef:TEST_REF,linkedRef:TEST_REF,snapshot:liveSnapshot()});
+  assert.equal(r.status,'allowed'); assert.equal(r.mode,'dry-run'); assert.deepEqual(r.pending,[]);
+  assert.equal(r.history_head,'20261211150000');
+  assert.equal(evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),ci:true}).mode,'ci-read-only');
+});
+
+test('guard: wrong targets are refused (Production, old Staging, unknown ref, CLI linked elsewhere, missing ref)', ()=>{
+  for(const ref of Object.keys(PROTECTED_REFS)) refusal(()=>evaluate({manifest,projectRef:ref,snapshot:liveSnapshot()}),'T151_PROTECTED_TARGET');
+  assert.deepEqual(Object.keys(PROTECTED_REFS).sort(),['dvrjwsbfircyngjggdxx','ygrvtndujbmeatexjdej']);
+  refusal(()=>evaluate({manifest,projectRef:'abcdefghijklmnopqrst',snapshot:liveSnapshot()}),'T151_TARGET_REFUSED');
+  refusal(()=>evaluate({manifest,projectRef:TEST_REF,linkedRef:'dvrjwsbfircyngjggdxx',snapshot:liveSnapshot()}),'T151_TARGET_REFUSED');
+  refusal(()=>evaluate({manifest,projectRef:undefined,snapshot:liveSnapshot()}),'T151_TARGET_REFUSED');
+});
+
+test('guard: history drift stops everything (missing, changed md5, renamed, unexpected, duplicate)', ()=>{
+  const s=liveSnapshot();
+  refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:s.slice(1)}),'T151_HISTORY_DRIFT');
+  refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:s.map((r,i)=>i===5?{...r,md5:'0'.repeat(32)}:r)}),'T151_HISTORY_DRIFT');
+  refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:s.map((r,i)=>i===13?{...r,name:'x'}:r)}),'T151_HISTORY_DRIFT');
+  refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:[...s,{version:'20991231000000',name:'manual',md5:'x'}]}),'T151_HISTORY_DRIFT');
+  refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:[...s,s[0]]}),'T151_HISTORY_DRIFT');
+  refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:{}}),'T151_HISTORY_UNREADABLE');
+});
+
+test('guard: pending files must be new, ordered, inside supabase/migrations and free of reference-data inserts', ()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'t151-guard-'));
+  try{
+    const w=(n,sql)=>{fs.writeFileSync(path.join(dir,n),sql);return path.join(dir,n);};
+    const ok1=w('20261212000000_t152_example.sql','begin;\ncreate table public.t152_x(id int);\ncommit;\n');
+    const ok2=w('20261212000001_t152_example2.sql','select 1;\n');
+    const r=evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[ok1,ok2],migrationsDir:dir});
+    assert.deepEqual(r.pending.map(p=>p.version),['20261212000000','20261212000001']);
+    refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[ok2,ok1],migrationsDir:dir}),'T151_PENDING_REFUSED');
+    const seed=w('20261212000002_t152_seed.sql','insert into public.boiler_fault_candidates(id) values (gen_random_uuid());\n');
+    refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[seed],migrationsDir:dir}),'T151_SEED_IN_SCHEMA');
+    const city=w('20261212000003_t152_city.sql','INSERT INTO cities (name) VALUES (\'x\');\n');
+    refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[city],migrationsDir:dir}),'T151_SEED_IN_SCHEMA');
+    const badName=w('t152.sql','select 1;');
+    refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[badName],migrationsDir:dir}),'T151_PENDING_REFUSED');
+    refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[ok1]}),'T151_PENDING_REFUSED'); // outside supabase/migrations
+    refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[path.join(dir,'20261212000009_missing.sql')],migrationsDir:dir}),'T151_PENDING_REFUSED');
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('kombi package: deterministic, pinned to its sources and data-only', ()=>{
+  const pm=JSON.parse(fs.readFileSync(path.join(repo,'supabase/reference-data/t151-kombi/manifest.json'),'utf8'));
+  const a=build(), b=build();
+  assert.equal(md5(a),md5(b));
+  assert.equal(pm.seeds.length,27);
+  assert.equal(pm.target.project_ref,TEST_REF);
+  assert.deepEqual(pm.target.expected_history.map(h=>[h.version,h.md5]),manifest.history.map(e=>[e.version,e.md5_statements]));
+  assert.deepEqual(Object.fromEntries(Object.entries(pm.expected_fingerprint).map(([k,v])=>[k,v.rows])),
+    {boiler_model_aliases:392,boiler_model_families:141,boiler_official_models:229,boiler_fault_candidates:10862,
+     boiler_question_effects:8445,official_error_codes_raw:6064,boiler_diagnostic_questions:15});
+  // One outer transaction; seed files' own BEGIN/COMMIT removed.
+  assert.equal((a.match(/^\s*begin\s*;\s*$/gim)||[]).length,1);
+  assert.equal((a.match(/^\s*commit\s*;\s*$/gim)||[]).length,1);
+  // Never writes migration history, never touches finance/customer tables.
+  assert.doesNotMatch(a,/(insert\s+into|update|delete\s+from)\s+supabase_migrations/i);
+  assert.doesNotMatch(a,/(insert\s+into|update|delete\s+from|truncate)\s+(public\.)?(finance_|service_requests|users|customer_|payment)/i);
+  for(const code of ['T151_TARGET_REFUSED','T151_KOMBI_ALREADY_APPLIED','T151_KOMBI_PARTIAL_STATE','T151_KOMBI_POSTFLIGHT_MISMATCH']) assert.ok(a.includes(code),code);
+  const rb=buildRollback();
+  for(const code of ['T151_TARGET_REFUSED','T151_ROLLBACK_REFUSED','T151_ROLLBACK_POSTFLIGHT_MISMATCH','boiler_diagnosis_sessions','boiler_field_results']) assert.ok(rb.includes(code),code);
+  assert.doesNotMatch(rb,/truncate|drop\s+table/i);
+});
+
+test('kombi raw CSV: 1,422 unique Vaillant rows, COPY-compatible NULL semantics', ()=>{
+  const csv=fs.readFileSync(path.join(repo,'supabase/reference-data/t151-kombi/source/vaillant_v1_raw_1422.csv'),'utf8').replace(/^﻿/,'');
+  const rows=parseCsv(csv.replace(/\r\n/g,'\n')); const header=rows.shift();
+  assert.deepEqual(header,['brand','official_model','error_code','official_description','official_action','source_url','import_batch']);
+  assert.equal(rows.length,1422);
+  assert.ok(rows.every(r=>r[0]==='Vaillant'&&r[6]==='vaillant_v1'));
+  assert.equal(new Set(rows.map(r=>`${r[1]}|${r[2]}|${r[3]}`)).size,1422);
+  assert.deepEqual(parseCsv('a,"",,"x""y"\n'),[['a','',null,'x"y']]);
+});
+
+test('locations package: verbatim 20260926000003 behind the TEST target guard, upsert-only', ()=>{
+  const sql=buildLocations();
+  assert.ok(sql.includes('T151_TARGET_REFUSED')&&sql.includes('T151_LOCATIONS_POSTFLIGHT_MISMATCH'));
+  assert.equal((sql.match(/^insert into public\.cities/gim)||[]).length,81);
+  assert.equal((sql.match(/^insert into public\.districts/gim)||[]).length,973);
+  assert.doesNotMatch(sql,/delete\s+from|truncate|drop\s+/i);
+});

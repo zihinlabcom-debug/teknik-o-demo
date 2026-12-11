@@ -1,0 +1,131 @@
+{
+ "project_ref": "ysbaycbflopdmzwfhhnc",
+ "environment": "hosted-test",
+ "forbidden_refs": [
+  "dvrjwsbfircyngjggdxx",
+  "ygrvtndujbmeatexjdej"
+ ],
+ "captured_at": "2026-12-11",
+ "captured_from": "supabase_migrations.schema_migrations (read-only SELECT via Supabase MCP); md5 of array_to_string(statements, E'\n;\n') verified server-side and locally",
+ "rule": "This is the exact applied history of Hosted TEST. A deploy may proceed only if the target history equals this list; new versions are appended here in the same change that applies them.",
+ "history": [
+  {
+   "version": "20261028113719",
+   "name": "t104_hosted_bootstrap_t100_t103_v2",
+   "statements": 2729,
+   "md5_statements": "b4b8c98736f0a7149b3ba71f610f340a",
+   "file": "history/20261028113719_t104_hosted_bootstrap_t100_t103_v2.json",
+   "repo_migration": null
+  },
+  {
+   "version": "20261031102054",
+   "name": "t111_central_admin_security",
+   "statements": 1,
+   "md5_statements": "f65a2b9a945a10c2688f4d73371bad4b",
+   "file": "history/20261031102054_t111_central_admin_security.json",
+   "repo_migration": "supabase/migrations/20261031102054_t111_central_admin_security.sql"
+  },
+  {
+   "version": "20261031111559",
+   "name": "t111_verified_multi_authorization_fees",
+   "statements": 1,
+   "md5_statements": "b61e710c45b60dd9801c1f6ac440cf33",
+   "file": "history/20261031111559_t111_verified_multi_authorization_fees.json",
+   "repo_migration": "supabase/migrations/20261031111559_t111_verified_multi_authorization_fees.sql"
+  },
+  {
+   "version": "20261114165951",
+   "name": "t137_mobile_support_preferences",
+   "statements": 1,
+   "md5_statements": "9e277233ac57c1e94d1625ccb14b43b3",
+   "file": "history/20261114165951_t137_mobile_support_preferences.json",
+   "repo_migration": null,
+   "recovered_sql": "recovered-t137/20261114165951_t137_mobile_support_preferences.sql",
+   "recovered_sql_sha256": "251f60ae5a61bf2189d62ee7de2445f38997ea8d88acd83cb5d874d672307e2c"
+  },
+  {
+   "version": "20261114170206",
+   "name": "t137_mobile_support_preferences_minimal_acl",
+   "statements": 1,
+   "md5_statements": "1177fcc06c4fc64d95d25136b1a1270d",
+   "file": "history/20261114170206_t137_mobile_support_preferences_minimal_acl.json",
+   "repo_migration": null,
+   "recovered_sql": "recovered-t137/20261114170206_t137_mobile_support_preferences_minimal_acl.sql",
+   "recovered_sql_sha256": "2c5da9ff4081a5115594b315da16af31a95298ec1f4f21d6b332d622e6d47295"
+  },
+  {
+   "version": "20261115150805",
+   "name": "t137_mobile_decline_service_offer",
+   "statements": 1,
+   "md5_statements": "ef87d18c1eec02f45367da7eee8f109d",
+   "file": "history/20261115150805_t137_mobile_decline_service_offer.json",
+   "repo_migration": null,
+   "recovered_sql": "recovered-t137/20261115150805_t137_mobile_decline_service_offer.sql",
+   "recovered_sql_sha256": "5ce9ae7abc3313213464d2e11102f82ca5613f07abc9640fcd5a9ca4a3856b34"
+  },
+  {
+   "version": "20261209125344",
+   "name": "t142_staging_finance_and_cron_readiness",
+   "statements": 1,
+   "md5_statements": "c99b398b0bd9efd34bdc5288807a38d2",
+   "file": "history/20261209125344_t142_staging_finance_and_cron_readiness.json",
+   "repo_migration": "supabase/migrations/20261209125344_t142_staging_finance_and_cron_readiness.sql"
+  },
+  {
+   "version": "20261209125405",
+   "name": "t142_staging_cron_readiness",
+   "statements": 1,
+   "md5_statements": "ce18b5e9f4e2144e47cf5b8b5aaa80f8",
+   "file": "history/20261209125405_t142_staging_cron_readiness.json",
+   "repo_migration": "supabase/migrations/20261209125405_t142_staging_cron_readiness.sql"
+  },
+  {
+   "version": "20261210113828",
+   "name": "t143_direct_additional_charge",
+   "statements": 1,
+   "md5_statements": "7801d5e3a7024b088b1e1a7ec7217516",
+   "file": "history/20261210113828_t143_direct_additional_charge.json",
+   "repo_migration": "supabase/migrations/20261210113828_t143_direct_additional_charge.sql"
+  },
+  {
+   "version": "20261210190000",
+   "name": "t144_direct_charge_outcome_and_settlement",
+   "statements": 1,
+   "md5_statements": "f09ec24e2b5273155ceec9b32fec0140",
+   "file": "history/20261210190000_t144_direct_charge_outcome_and_settlement.json",
+   "repo_migration": "supabase/migrations/20261210190000_t144_direct_charge_outcome_and_settlement.sql"
+  },
+  {
+   "version": "20261210230000",
+   "name": "t145_finance_reconciliation_and_capture_fence",
+   "statements": 1,
+   "md5_statements": "e8863322bccd255df1575f64bedc9ebd",
+   "file": "history/20261210230000_t145_finance_reconciliation_and_capture_fence.json",
+   "repo_migration": "supabase/migrations/20261210230000_t145_finance_reconciliation_and_capture_fence.sql"
+  },
+  {
+   "version": "20261211090000",
+   "name": "t147_refund_context_volatility_regression",
+   "statements": 1,
+   "md5_statements": "f2e6af03d34e8e4557c73a6bb14892b5",
+   "file": "history/20261211090000_t147_refund_context_volatility_regression.json",
+   "repo_migration": "supabase/migrations/20261211090000_t147_refund_context_volatility_regression.sql"
+  },
+  {
+   "version": "20261211120000",
+   "name": "t148_refund_context_direct_charge",
+   "statements": 1,
+   "md5_statements": "e98c4209e6481e7cbcc6cf728a868bed",
+   "file": "history/20261211120000_t148_refund_context_direct_charge.json",
+   "repo_migration": "supabase/migrations/20261211120000_t148_refund_context_direct_charge.sql"
+  },
+  {
+   "version": "20261211150000",
+   "name": "t149_full_refund_terminal_close",
+   "statements": 1,
+   "md5_statements": "f94971952fc47bdbddaa623005d93e39",
+   "file": "history/20261211150000_t149_full_refund_terminal_close.json",
+   "repo_migration": "supabase/migrations/20261211150000_t149_full_refund_terminal_close.sql"
+  }
+ ]
+}
