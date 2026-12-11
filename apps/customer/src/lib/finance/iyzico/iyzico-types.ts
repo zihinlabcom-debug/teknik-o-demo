@@ -61,3 +61,75 @@ export type IyzicoRetrieveInput=IyzicoOperationContext&Readonly<{
 }>;
 
 export type IyzicoResponse=Record<string,unknown>;
+
+// ---- T154 A2: iyzico marketplace (Option A). Used only when the marketplace flag is on.
+export type IyzicoMarketplaceBasketItem=IyzicoBasketItem&Readonly<{
+  /** Server-issued sub-merchant key (platform sub-merchant at PRE_AUTH, before the technician is known). */
+  subMerchantKey:string;
+  /** Sub-merchant share of item price. 0.00 is allowed (platform placeholder at PRE_AUTH, T153 B). */
+  subMerchantPrice:TryAmount;
+}>;
+
+type IyzicoMarketplaceContext=Readonly<{
+  operationId:string;
+  businessOperationKey:string;
+  conversationId:string;
+}>;
+
+/** PUT /payment/item — only after POST_AUTH/AUTH (5225 during PRE_AUTH), never after approve (5223). */
+export type IyzicoItemUpdateInput=IyzicoMarketplaceContext&Readonly<{
+  paymentTransactionId:string;
+  subMerchantKey:string;
+  subMerchantPrice:TryAmount;
+}>;
+
+/** Evidence that a signed item_retrieve matched the intended target right before approve. */
+export type IyzicoPreApprovalEvidence=Readonly<{
+  verified:true;
+  paymentTransactionId:string;
+  subMerchantKey:string;
+  subMerchantPayoutMinor:bigint;
+  verifiedAt:string;
+}>;
+
+/** POST /payment/iyzipos/item/approve — final, irreversible. */
+export type IyzicoItemApproveInput=IyzicoMarketplaceContext&Readonly<{
+  paymentTransactionId:string;
+  /** Verified service completion time (ISO-8601). Approval is refused earlier than 24 h after it. */
+  serviceCompletedAt:string;
+  /** Clock used for the 24 h check (ISO-8601); injected so the rule is testable and server-controlled. */
+  now:string;
+  evidence:IyzicoPreApprovalEvidence;
+}>;
+
+export type IyzicoSubmerchantType='PERSONAL'|'PRIVATE_COMPANY'|'LIMITED_OR_JOINT_STOCK_COMPANY';
+
+/** POST /onboarding/submerchant. Personal data is passed through to iyzico only and never returned or logged. */
+export type IyzicoSubmerchantCreateInput=IyzicoMarketplaceContext&Readonly<{
+  subMerchantExternalId:string;
+  subMerchantType:IyzicoSubmerchantType;
+  name:string;
+  email:string;
+  gsmNumber:string;
+  address:string;
+  iban:string;
+  contactName?:string;
+  contactSurname?:string;
+  identityNumber?:string;
+  taxOffice?:string;
+  taxNumber?:string;
+  legalCompanyTitle?:string;
+}>;
+
+/** POST /onboarding/submerchant/detail */
+export type IyzicoSubmerchantRetrieveInput=IyzicoMarketplaceContext&Readonly<{subMerchantExternalId:string}>;
+
+/** Signed POST /payment/detail, item level. */
+export type IyzicoItemRetrieveInput=IyzicoMarketplaceContext&Readonly<{
+  paymentId:string;
+  basketId:string;
+  /** Authorized (item) amount; detail.price must equal it. */
+  authorizationAmount:TryAmount;
+  /** Captured amount; detail.paidPrice must equal it. */
+  capturedAmount:TryAmount;
+}>;

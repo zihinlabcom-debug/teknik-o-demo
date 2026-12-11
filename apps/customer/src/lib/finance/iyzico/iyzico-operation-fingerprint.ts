@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto';
-import type {FinanceMoney,FinanceProviderOperation} from '../provider-contract';
+import type {FinanceMoney,FinanceProviderOperation,MarketplaceProviderOperation} from '../provider-contract';
 import type {
   IyzicoAuthorizeInput,IyzicoCancelInput,IyzicoCaptureInput,IyzicoDirectChargeInput,IyzicoRefundInput,IyzicoRetrieveInput,
+  IyzicoItemApproveInput,IyzicoItemRetrieveInput,IyzicoItemUpdateInput,IyzicoSubmerchantCreateInput,IyzicoSubmerchantRetrieveInput,
 } from './iyzico-types';
 
 export type IyzicoManagedInput=
@@ -81,4 +82,33 @@ export function describeIyzicoOperation(
       {paymentConversationId:input.paymentConversationId}:{}),
   };
   return Object.freeze(descriptor);
+}
+
+// ---- T154 A2: marketplace operation fingerprint. Separate version tag, so it can never collide with
+// 'iyzico-operation-v1' rows. Personal data (name, IBAN, identity, contact) is never part of the fingerprint.
+// Persisting these operations in finance_iyzico_operations needs the D5/D6 migration (A5); A2 only provides the value.
+export type IyzicoMarketplaceManagedInput=
+  IyzicoItemUpdateInput|IyzicoItemApproveInput|IyzicoSubmerchantCreateInput|IyzicoSubmerchantRetrieveInput|IyzicoItemRetrieveInput;
+
+export function fingerprintIyzicoMarketplaceOperation(
+  operation:MarketplaceProviderOperation,input:IyzicoMarketplaceManagedInput,
+):string{
+  const update=operation==='item_update'?input as IyzicoItemUpdateInput:undefined;
+  const approve=operation==='item_approve'?input as IyzicoItemApproveInput:undefined;
+  const create=operation==='submerchant_create'?input as IyzicoSubmerchantCreateInput:undefined;
+  const detail=operation==='submerchant_retrieve'?input as IyzicoSubmerchantRetrieveInput:undefined;
+  const retrieve=operation==='item_retrieve'?input as IyzicoItemRetrieveInput:undefined;
+  const payload={
+    version:'iyzico-marketplace-v1',operation,businessOperationKey:input.businessOperationKey,
+    conversationId:input.conversationId,
+    paymentTransactionId:update?.paymentTransactionId??approve?.paymentTransactionId??'',
+    // Only a hash of the key enters the fingerprint; a different target still yields a different fingerprint.
+    subMerchantKeyHash:update?createHash('sha256').update(update.subMerchantKey,'utf8').digest('hex'):'',
+    subMerchantPrice:update?.subMerchantPrice??'',
+    subMerchantExternalId:create?.subMerchantExternalId??detail?.subMerchantExternalId??'',
+    subMerchantType:create?.subMerchantType??'',
+    paymentId:retrieve?.paymentId??'',basketId:retrieve?.basketId??'',
+    authorizationAmount:retrieve?.authorizationAmount??'',capturedAmount:retrieve?.capturedAmount??'',
+  };
+  return createHash('sha256').update(JSON.stringify(payload),'utf8').digest('hex');
 }

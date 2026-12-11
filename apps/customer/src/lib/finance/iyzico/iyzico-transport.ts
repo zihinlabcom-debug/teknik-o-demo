@@ -1,5 +1,5 @@
-import type {IyzicoSandboxConfig} from './iyzico-config-contract';
-import {IYZICO_SANDBOX_ORIGIN} from './iyzico-config-contract';
+import type {IyzicoMarketplaceConfig,IyzicoSandboxConfig} from './iyzico-config-contract';
+import {IYZICO_MARKETPLACE_DISABLED,IYZICO_SANDBOX_ORIGIN} from './iyzico-config-contract';
 import {IyzicoError} from './iyzico-errors';
 import {createIyzicoAuthorization,createIyzicoRandomKey} from './iyzico-signature';
 
@@ -8,6 +8,24 @@ export const IYZICO_ENDPOINTS=Object.freeze({
   refund:'/payment/refund',retrieve:'/payment/detail',
 });
 const allowedPaths:ReadonlySet<string>=new Set(Object.values(IYZICO_ENDPOINTS));
+
+// T154 A2: marketplace endpoints (T153 Option A). Allowed per HTTP method, and only when the marketplace flag is on.
+export const IYZICO_MARKETPLACE_ENDPOINTS=Object.freeze({
+  itemUpdate:'/payment/item',itemApprove:'/payment/iyzipos/item/approve',
+  submerchantCreate:'/onboarding/submerchant',submerchantRetrieve:'/onboarding/submerchant/detail',
+});
+export type IyzicoHttpMethod='POST'|'PUT';
+const marketplaceRoutes:ReadonlySet<string>=new Set([
+  'PUT /payment/item',
+  'POST /payment/iyzipos/item/approve',
+  'POST /onboarding/submerchant',
+  'POST /onboarding/submerchant/detail',
+]);
+/** Method x path decision. Standard routes stay POST-only and unchanged; PUT exists only for /payment/item. */
+export function isAllowedIyzicoRoute(method:IyzicoHttpMethod,path:string,marketplace:IyzicoMarketplaceConfig):boolean{
+  if(method==='POST'&&allowedPaths.has(path))return true;
+  return marketplace.enabled===true&&marketplaceRoutes.has(method+' '+path);
+}
 
 export type IyzicoTransportResponse=Readonly<{
   httpStatus:number;
@@ -60,13 +78,23 @@ export class IyzicoHttpTransport{
     private readonly config:IyzicoSandboxConfig,
     private readonly fetchImpl:IyzicoFetch=fetch,
     private readonly randomKeyFactory:()=>string=createIyzicoRandomKey,
+    private readonly marketplace:IyzicoMarketplaceConfig=IYZICO_MARKETPLACE_DISABLED,
   ){}
 
-  async post(path:string,payload:Record<string,unknown>):Promise<IyzicoTransportResponse>{
+  post(path:string,payload:Record<string,unknown>):Promise<IyzicoTransportResponse>{
+    return this.send('POST',path,payload);
+  }
+
+  /** T154 A2: PUT is accepted for /payment/item only, and only with the marketplace flag on. */
+  put(path:string,payload:Record<string,unknown>):Promise<IyzicoTransportResponse>{
+    return this.send('PUT',path,payload);
+  }
+
+  private async send(method:IyzicoHttpMethod,path:string,payload:Record<string,unknown>):Promise<IyzicoTransportResponse>{
     // Recheck before signing/fetching, including transports created before the flag changed.
     if(process.env.T100_SIMULATION_ONLY==='true')
       throw new IyzicoError('iyzico_simulation_only','configuration',false,'Simülasyonda sağlayıcı erişimi kapalı.');
-    if(this.config.baseUrl!==IYZICO_SANDBOX_ORIGIN||!allowedPaths.has(path))
+    if(this.config.baseUrl!==IYZICO_SANDBOX_ORIGIN||!isAllowedIyzicoRoute(method,path,this.marketplace))
       throw new IyzicoError('sandbox_endpoint_denied','configuration',false,'İyzico Sandbox endpointi reddedildi.');
     const serializedRequest=JSON.stringify(payload);
     const randomKey=this.randomKeyFactory();
@@ -75,7 +103,7 @@ export class IyzicoHttpTransport{
     const timer=setTimeout(()=>controller.abort(),this.config.timeoutMs);
     try{
       const response=await this.fetchImpl(`${this.config.baseUrl}${path}`,{
-        method:'POST',signal:controller.signal,headers:{
+        method,signal:controller.signal,headers:{
           'content-type':'application/json','accept':'application/json',
           'authorization':signed.authorization,'x-iyzi-rnd':signed.randomKey,
         },body:serializedRequest,cache:'no-store',redirect:'error',

@@ -33,3 +33,54 @@ export interface FinanceProviderAdapter<
   refund(input:RefundInput):Promise<FinanceProviderResult>;
   retrieve(input:RetrieveInput):Promise<FinanceProviderResult>;
 }
+
+// ---- T154 A2: iyzico marketplace (Option A) provider contract. Off by default; the standard adapter above is unchanged.
+export type MarketplaceProviderOperation='item_update'|'item_approve'|'submerchant_create'|'submerchant_retrieve'|'item_retrieve';
+/**
+ * accepted_unverified: the provider answered success, but the answer carries no response signature. It is never final:
+ * the caller must confirm it with a signed /payment/detail (item_retrieve + verifyMarketplaceItem) before acting on it.
+ */
+export type MarketplaceProviderOutcome='accepted_unverified'|'verified'|'declined'|'unknown';
+
+export type MarketplaceItemState=Readonly<{
+  itemId?:string;
+  paymentTransactionId:string;
+  /** iyzico transactionStatus: 1 = awaiting approval, 2 = approved (T153). */
+  transactionStatus?:number;
+  priceMinor:bigint;
+  paidPriceMinor:bigint;
+  subMerchantKey?:string;
+  subMerchantPriceMinor?:bigint;
+  subMerchantPayoutMinor?:bigint;
+  merchantPayoutMinor?:bigint;
+}>;
+
+export type MarketplaceProviderResult=Readonly<{
+  provider:'iyzico';
+  operation:MarketplaceProviderOperation;
+  operationId:string;
+  conversationId:string;
+  outcome:MarketplaceProviderOutcome;
+  signatureVerified:boolean;
+  retryable:boolean;
+  errorCode?:string;
+  paymentId?:string;
+  paymentTransactionId?:string;
+  providerPhase?:FinanceProviderPhase;
+  /** Parsed item rows of a signed /payment/detail (item_retrieve only). */
+  items?:readonly MarketplaceItemState[];
+  /** Sub-merchant view without raw personal data (submerchant_* only). */
+  submerchant?:Readonly<{
+    subMerchantKey?:string;subMerchantExternalId?:string;subMerchantType?:string;ibanLast4?:string;identityLast4?:string;
+  }>;
+}>;
+
+export interface MarketplaceProviderAdapter<
+  ItemUpdateInput=unknown,ItemApproveInput=unknown,SubmerchantCreateInput=unknown,SubmerchantRetrieveInput=unknown,ItemRetrieveInput=unknown,
+>{
+  itemUpdate(input:ItemUpdateInput):Promise<MarketplaceProviderResult>;
+  itemApprove(input:ItemApproveInput):Promise<MarketplaceProviderResult>;
+  submerchantCreate(input:SubmerchantCreateInput):Promise<MarketplaceProviderResult>;
+  submerchantRetrieve(input:SubmerchantRetrieveInput):Promise<MarketplaceProviderResult>;
+  itemRetrieve(input:ItemRetrieveInput):Promise<MarketplaceProviderResult>;
+}

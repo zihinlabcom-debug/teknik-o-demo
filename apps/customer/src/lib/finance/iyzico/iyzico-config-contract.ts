@@ -46,3 +46,20 @@ export function parseIyzicoSandboxConfig(env: Record<string,string|undefined>): 
     maxResponseBytes:positiveInteger(env.IYZICO_MAX_RESPONSE_BYTES,256_000,1_024,1_000_000),
   });
 }
+
+// ---- T154 A2: marketplace switch. Off unless IYZICO_MARKETPLACE_ENABLED is exactly 'true'. It is a second gate only:
+// the database flag finance_runtime_config.merchant_model='marketplace' (A1) must also be on before any caller (A4/A5)
+// uses marketplace operations. The standard IyzicoSandboxConfig above is intentionally unchanged.
+export type IyzicoMarketplaceConfig=Readonly<{enabled:boolean}>;
+
+export const IYZICO_MARKETPLACE_DISABLED:IyzicoMarketplaceConfig=Object.freeze({enabled:false});
+
+export function parseIyzicoMarketplaceConfig(env:Record<string,string|undefined>):IyzicoMarketplaceConfig{
+  const raw=env.IYZICO_MARKETPLACE_ENABLED;
+  if(raw===undefined||raw===''||raw==='false')return IYZICO_MARKETPLACE_DISABLED;
+  if(raw!=='true')
+    throw new IyzicoError('invalid_marketplace_flag','configuration',false,'iyzico pazaryeri bayrağı geçersiz.');
+  if(env.T100_SIMULATION_ONLY==='true')
+    throw new IyzicoError('iyzico_simulation_only','configuration',false,'Simülasyonda sağlayıcı erişimi kapalı.');
+  return Object.freeze({enabled:true});
+}
