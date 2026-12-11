@@ -2,7 +2,7 @@
 // No database, no network. The database-level test is supabase/tests/t154_a1_marketplace_foundation_integration.sql,
 // run on a disposable network-less Hosted TEST replica (tests/t151-db-alignment/build-replica.sh).
 import test from 'node:test'; import assert from 'node:assert/strict';
-import fs from 'node:fs'; import path from 'node:path'; import {fileURLToPath} from 'node:url';
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import {fileURLToPath} from 'node:url';
 import {evaluate,loadManifest} from '../scripts/t151-migration-guard.mjs';
 
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -61,16 +61,27 @@ test('T-O3 every SECURITY DEFINER function pins search_path; guards are not exec
   assert.match(sql,/grant execute on function public\.finance_active_commission_policy\(timestamptz\),\s*public\.finance_marketplace_split\(bigint,integer\) to service_role;/);
 });
 
-test('T-O4 T151/T152 guard (strict): the A1 file is the only pending file and is allowed, with its reviewed rollback', ()=>{
-  const manifest=loadManifest();
-  const snapshot=manifest.history.map(e=>({version:e.version,name:e.name,md5:e.md5_statements}));
+test('T-O4 T151/T152 guard (strict): A1 was allowed as the only pending file, is recorded byte-exactly, and is now refused', ()=>{
+  const current=loadManifest();
+  const V='20261212100000';
+  // State right before the approved TEST apply (2026-12-12): the A1 file is the only pending file and is allowed.
+  const before={...current,history:current.history.filter(e=>e.version<V)};
+  const snap=m=>m.history.map(e=>({version:e.version,name:e.name,md5:e.md5_statements}));
   const privileges={current_user:'postgres',can_create_in_public:true,rls_off_tables:[],secdef_without_search_path:[]};
-  const r=evaluate({manifest,projectRef:manifest.project_ref,snapshot,pending:[migPath],privileges,strict:true});
+  const r=evaluate({manifest:before,projectRef:before.project_ref,snapshot:snap(before),pending:[migPath],privileges,strict:true});
   assert.equal(r.status,'allowed');
-  assert.deepEqual(r.pending.map(p=>p.version),['20261212100000']);
+  assert.deepEqual(r.pending.map(p=>p.version),[V]);
   assert.equal(r.rollback.length,1);
   assert.equal(r.rollback[0].rollback,`supabase/hosted-test/rollback/${FILE}.rollback.sql`);
-  assert.ok(manifest.history.every(e=>e.version<'20261212100000'),'A1 is after the applied head');
+  // After the apply: the live record is the committed file byte for byte (LF), and the guard refuses a re-run.
+  const rec=current.history.find(e=>e.version===V);
+  assert.deepEqual([rec.name,rec.statements,rec.repo_migration],['t154_a1_marketplace_foundation',1,`supabase/migrations/${FILE}.sql`]);
+  const st=JSON.parse(fs.readFileSync(path.join(repo,'supabase/hosted-test',rec.file),'utf8'));
+  assert.deepEqual(st,[fs.readFileSync(migPath,'utf8').replace(/\r\n/g,'\n')]);
+  assert.equal(crypto.createHash('md5').update(st.join('\n;\n')).digest('hex'),rec.md5_statements);
+  assert.equal(rec.md5_statements,'17afd9debf8e06fd6ef39241f52c2377');
+  assert.throws(()=>evaluate({manifest:current,projectRef:current.project_ref,snapshot:snap(current),pending:[migPath],privileges,strict:true}),
+    e=>e.code==='T151_ALREADY_APPLIED');
 });
 
 test('T-O5 rollback reverses every A1 object, refuses on data or marketplace flag, and deletes no row', ()=>{

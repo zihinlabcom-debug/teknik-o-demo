@@ -15,11 +15,12 @@ const migrations=fs.readdirSync(path.join(repo,'supabase/migrations')).filter(f=
 const mig=f=>path.join(repo,'supabase/migrations',f);
 const refusal=(fn,code)=>assert.throws(fn,e=>e instanceof GuardRefusal&&e.code===code,`expected ${code}`);
 
-test('hosted TEST history: 15 byte-exact records whose md5 matches the manifest (14 at T151 + approved T152 apply)', ()=>{
+test('hosted TEST history: 16 byte-exact records whose md5 matches the manifest (14 at T151 + approved T152 and T154 A1 applies)', ()=>{
   assert.equal(manifest.project_ref,TEST_REF);
-  assert.equal(manifest.history.length,15);
+  assert.equal(manifest.history.length,16);
   assert.equal(manifest.history[13].version,'20261211150000');
   assert.equal(manifest.history[14].version,'20261211160000');
+  assert.equal(manifest.history[15].version,'20261212100000');
   for(const e of manifest.history){
     const st=JSON.parse(fs.readFileSync(path.join(repo,'supabase/hosted-test',e.file),'utf8'));
     assert.equal(md5(st.join('\n;\n')),e.md5_statements,e.file);
@@ -42,10 +43,11 @@ test('T137: the three records are recovered as SQL derived verbatim from TEST hi
 // T152: new schema files after the applied head are listed explicitly as pending (awaiting a separate TEST approval).
 // The T152 security migration was applied to TEST with approval on 2026-12-11, so it now counts as applied:
 // the 104 files that existed at T151 stay accounted exactly as before (10 applied + 94 legacy), plus 1 applied T152 file.
-// T154 A1: the marketplace foundation migration is pending a separate TEST approval.
-const PENDING_AFTER_HEAD=['20261212100000_t154_a1_marketplace_foundation.sql'];
-const APPLIED_AFTER_T151=['20261211160000_t152_revoke_app_role_table_maintenance_privileges.sql'];
-test('migration accounting: all 106 repo files are either applied on TEST (10 + 1 T152), pending (1 T154 A1) or legacy (94), none unaccounted', ()=>{
+// T154 A1: the marketplace foundation migration was applied to TEST with approval on 2026-12-12, so it now counts as applied.
+const PENDING_AFTER_HEAD=[];
+const APPLIED_AFTER_T151=['20261211160000_t152_revoke_app_role_table_maintenance_privileges.sql',
+  '20261212100000_t154_a1_marketplace_foundation.sql'];
+test('migration accounting: all 106 repo files are either applied on TEST (10 + 1 T152 + 1 T154 A1) or legacy (94), none unaccounted', ()=>{
   assert.equal(migrations.length,104+APPLIED_AFTER_T151.length+PENDING_AFTER_HEAD.length);
   for(const f of PENDING_AFTER_HEAD){
     assert.ok(migrations.includes(f),f);
@@ -65,7 +67,7 @@ test('migration accounting: all 106 repo files are either applied on TEST (10 + 
 test('guard: matching TEST history yields a dry-run plan with nothing to apply', ()=>{
   const r=evaluate({manifest,projectRef:TEST_REF,linkedRef:TEST_REF,snapshot:liveSnapshot()});
   assert.equal(r.status,'allowed'); assert.equal(r.mode,'dry-run'); assert.deepEqual(r.pending,[]);
-  assert.equal(r.history_head,'20261211160000');
+  assert.equal(r.history_head,'20261212100000');
   assert.equal(evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),ci:true}).mode,'ci-read-only');
 });
 
@@ -91,19 +93,19 @@ test('guard: pending files must be new, ordered, inside supabase/migrations and 
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'t151-guard-'));
   try{
     const w=(n,sql)=>{fs.writeFileSync(path.join(dir,n),sql);return path.join(dir,n);};
-    const ok1=w('20261212000000_t152_example.sql','begin;\ncreate table public.t152_x(id int);\ncommit;\n');
-    const ok2=w('20261212000001_t152_example2.sql','select 1;\n');
+    const ok1=w('20261213000000_t152_example.sql','begin;\ncreate table public.t152_x(id int);\ncommit;\n');
+    const ok2=w('20261213000001_t152_example2.sql','select 1;\n');
     const r=evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[ok1,ok2],migrationsDir:dir});
-    assert.deepEqual(r.pending.map(p=>p.version),['20261212000000','20261212000001']);
+    assert.deepEqual(r.pending.map(p=>p.version),['20261213000000','20261213000001']);
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[ok2,ok1],migrationsDir:dir}),'T151_PENDING_REFUSED');
-    const seed=w('20261212000002_t152_seed.sql','insert into public.boiler_fault_candidates(id) values (gen_random_uuid());\n');
+    const seed=w('20261213000002_t152_seed.sql','insert into public.boiler_fault_candidates(id) values (gen_random_uuid());\n');
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[seed],migrationsDir:dir}),'T151_SEED_IN_SCHEMA');
-    const city=w('20261212000003_t152_city.sql','INSERT INTO cities (name) VALUES (\'x\');\n');
+    const city=w('20261213000003_t152_city.sql','INSERT INTO cities (name) VALUES (\'x\');\n');
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[city],migrationsDir:dir}),'T151_SEED_IN_SCHEMA');
     const badName=w('t152.sql','select 1;');
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[badName],migrationsDir:dir}),'T151_PENDING_REFUSED');
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[ok1]}),'T151_PENDING_REFUSED'); // outside supabase/migrations
-    refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[path.join(dir,'20261212000009_missing.sql')],migrationsDir:dir}),'T151_PENDING_REFUSED');
+    refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[path.join(dir,'20261213000009_missing.sql')],migrationsDir:dir}),'T151_PENDING_REFUSED');
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 

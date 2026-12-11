@@ -5,7 +5,7 @@
   "dvrjwsbfircyngjggdxx",
   "ygrvtndujbmeatexjdej"
  ],
- "captured_at": "2026-12-11",
+ "captured_at": "2026-12-12",
  "captured_from": "supabase_migrations.schema_migrations (read-only SELECT via Supabase MCP); md5 of array_to_string(statements, E'\n;\n') verified server-side and locally",
  "rule": "This is the exact applied history of Hosted TEST. A deploy may proceed only if the target history equals this list; new versions are appended here in the same change that applies them.",
  "history": [
@@ -134,6 +134,14 @@
    "md5_statements": "ecb1348ecf992271f4e87a150953ef29",
    "file": "history/20261211160000_t152_revoke_app_role_table_maintenance_privileges.json",
    "repo_migration": "supabase/migrations/20261211160000_t152_revoke_app_role_table_maintenance_privileges.sql"
+  },
+  {
+   "version": "20261212100000",
+   "name": "t154_a1_marketplace_foundation",
+   "statements": 1,
+   "md5_statements": "17afd9debf8e06fd6ef39241f52c2377",
+   "file": "history/20261212100000_t154_a1_marketplace_foundation.json",
+   "repo_migration": "supabase/migrations/20261212100000_t154_a1_marketplace_foundation.sql"
   }
  ]
 }

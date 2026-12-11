@@ -9,7 +9,9 @@ const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 // head 20261211150000). The live manifest has since recorded the approved apply; see the last test.
 const current=loadManifest();
 const T152_VERSION='20261211160000';
-const manifest={...current,history:current.history.filter(e=>e.version!==T152_VERSION)};
+const manifest={...current,history:current.history.filter(e=>e.version<T152_VERSION)};
+// The manifest exactly as it stood right after the approved T152 apply (later applies, e.g. T154 A1, come after it).
+const atT152={...current,history:current.history.filter(e=>e.version<=T152_VERSION)};
 const TEST_REF='ysbaycbflopdmzwfhhnc';
 const live=()=>manifest.history.map(e=>({version:e.version,name:e.name,md5:e.md5_statements}));
 const T152='supabase/migrations/20261211160000_t152_revoke_app_role_table_maintenance_privileges.sql';
@@ -59,8 +61,9 @@ test('post-apply verification: exactly manifest + planned file, nothing else cha
 test('approved TEST apply is recorded byte-exactly and the guard now refuses to re-run it',()=>{
   assert.equal(manifest.history.length,14);
   assert.equal(manifest.history.at(-1).version,'20261211150000');
-  const rec=current.history.at(-1);
-  assert.equal(current.history.length,15);
+  const rec=atT152.history.at(-1);
+  assert.equal(atT152.history.length,15);
+  assert.equal(current.history[14].version,T152_VERSION);
   assert.deepEqual([rec.version,rec.name,rec.statements,rec.repo_migration],
     [T152_VERSION,'t152_revoke_app_role_table_maintenance_privileges',1,T152]);
   const md5=s=>crypto.createHash('md5').update(s).digest('hex');
@@ -68,12 +71,12 @@ test('approved TEST apply is recorded byte-exactly and the guard now refuses to 
   // Git may check the file out with CRLF (core.autocrlf); TEST stores the LF bytes that were applied.
   assert.deepEqual(st,[fs.readFileSync(path.join(repo,T152),'utf8').replace(/\r\n/g,'\n')]);
   assert.equal(md5(st.join('\n;\n')),rec.md5_statements);
-  const liveNow=current.history.map(e=>({version:e.version,name:e.name,md5:e.md5_statements}));
-  refusal(()=>evaluate({manifest:current,projectRef:TEST_REF,snapshot:liveNow,pending:[path.join(repo,T152)],privileges:after,strict:true}),'T151_ALREADY_APPLIED');
-  const r=evaluate({manifest:current,projectRef:TEST_REF,linkedRef:TEST_REF,snapshot:liveNow,privileges:after,strict:true});
+  const liveNow=atT152.history.map(e=>({version:e.version,name:e.name,md5:e.md5_statements}));
+  refusal(()=>evaluate({manifest:atT152,projectRef:TEST_REF,snapshot:liveNow,pending:[path.join(repo,T152)],privileges:after,strict:true}),'T151_ALREADY_APPLIED');
+  const r=evaluate({manifest:atT152,projectRef:TEST_REF,linkedRef:TEST_REF,snapshot:liveNow,privileges:after,strict:true});
   assert.equal(r.history_head,T152_VERSION); assert.deepEqual(r.pending,[]);
   // The pre-apply snapshot no longer matches the live manifest.
-  refusal(()=>evaluate({manifest:current,projectRef:TEST_REF,snapshot:live()}),'T151_HISTORY_DRIFT');
+  refusal(()=>evaluate({manifest:atT152,projectRef:TEST_REF,snapshot:live()}),'T151_HISTORY_DRIFT');
 });
 
 test('the rollback file is target-guarded, transactional and exactly mirrors the revoke',()=>{
