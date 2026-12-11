@@ -33,13 +33,24 @@ export type Stage12AuthorizePayload=Readonly<{
 export type T143DirectChargePayload=Stage12AuthorizePayload;
 
 export type Stage12CapturePayload=Readonly<{jobId:string;ip:string}>;
-export type Stage12DecisionCapturePayload=Readonly<{decisionId:string;amount:TryAmount;ip:string}>;
+/** jobId must come from the server-side T142 claim (t142_claim_additional_finance_action), never from a client. */
+export type Stage12DecisionCapturePayload=Readonly<{decisionId:string;jobId:string;amount:TryAmount;ip:string}>;
 export type Stage12CancelPayload=Readonly<{
   ip:string;reason?:IyzicoCancelInput['reason'];description?:string;
+  /** Only for server-claimed T142 actions: binds the provider claim to the case's job (pre_t143_claim). */
+  jobId?:string;
 }>;
+
+const SERVER_JOB_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function serverJobId(value:unknown):string{
+  if(typeof value!=='string'||!SERVER_JOB_ID.test(value))throw new Error('iyzico_stage12_job_scope_invalid');
+  return value;
+}
 export type Stage12RefundPayload=Readonly<{
   refundKey:string;amount:TryAmount;paymentTransactionId:string;ip:string;
   reason?:IyzicoRefundInput['reason'];description?:string;
+  /** Only for server-claimed T103 parts: binds the provider claim to the finalization's job. */
+  jobId?:string;
 }>;
 
 export interface IyzicoStage12RepositoryPort {
@@ -167,8 +178,9 @@ export class IyzicoStage12Server {
     const amount=canonicalTryAmount(payload.amount);
     if(Number(amount)<=0||Number(amount)>Number(scope.amount))
       throw new Error('iyzico_stage12_decision_capture_amount_invalid');
+    const jobId=serverJobId(payload.jobId);
     const keys=stage12IyzicoOperationKeys(scope,'capture',`decision:${payload.decisionId}`);
-    const manager=new IyzicoOperationManager(this.adapter,this.repository.store(scope));
+    const manager=new IyzicoOperationManager(this.adapter,this.repository.store(scope,jobId));
     const managed=await manager.capture({...keys,amount,authorizationAmount:scope.amount,
       currency:scope.currency,paymentId:scope.paymentId,basketId:scope.basketId,ip:payload.ip});
     return this.settle(scope,'capture',managed);
@@ -204,10 +216,12 @@ export class IyzicoStage12Server {
   ):Promise<IyzicoStage12Outcome>{
     const scope=await this.context(intentId,customerId);
     if(!scope.paymentId)throw new Error('iyzico_stage12_payment_reference_missing');
+    const {jobId,...cancel}=payload;
     const keys=stage12IyzicoOperationKeys(scope,'cancel','terminal');
-    const manager=new IyzicoOperationManager(this.adapter,this.repository.store(scope));
+    const store=jobId===undefined?this.repository.store(scope):this.repository.store(scope,serverJobId(jobId));
+    const manager=new IyzicoOperationManager(this.adapter,store);
     const managed=await manager.cancel({...keys,amount:scope.amount,currency:scope.currency,
-      paymentId:scope.paymentId,...payload});
+      paymentId:scope.paymentId,...cancel});
     return this.settle(scope,'cancel',managed);
   }
 
@@ -217,7 +231,8 @@ export class IyzicoStage12Server {
     const scope=await this.context(intentId,customerId);
     if(!scope.paymentId)throw new Error('iyzico_stage12_payment_reference_missing');
     const keys=stage12IyzicoOperationKeys(scope,'refund',payload.refundKey);
-    const manager=new IyzicoOperationManager(this.adapter,this.repository.store(scope));
+    const store=payload.jobId===undefined?this.repository.store(scope):this.repository.store(scope,serverJobId(payload.jobId));
+    const manager=new IyzicoOperationManager(this.adapter,store);
     const managed=await manager.refund({...keys,amount:payload.amount,currency:scope.currency,
       paymentId:scope.paymentId,paymentTransactionId:payload.paymentTransactionId,
       ip:payload.ip,reason:payload.reason,description:payload.description});

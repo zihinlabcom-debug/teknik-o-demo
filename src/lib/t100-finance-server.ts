@@ -4,7 +4,13 @@ import {createIyzicoStage12Server} from '../../apps/customer/src/lib/finance/iyz
 import {stage12IyzicoOperationKeys} from '../../apps/customer/src/lib/finance/iyzico/iyzico-stage12-contract';
 import {canonicalTryAmount} from '../../apps/customer/src/lib/finance/iyzico/iyzico-money';
 type Claim={claimed:boolean;reservation:string;id:string;requestId:string;jobId:string;intentId:string;customerId:string;action:string;amount:string;intentStatus:string};
-type AdditionalClaim={claimed:boolean;reservation:string;id:string;jobId:string;intentId:string;customerId:string;provider:string;action:'capture_initial'|'cancel_initial'|'capture_partial'|'reconcile_capture';amount:string;originalOperationId?:string;state?:string};
+type AdditionalClaim={claimed:boolean;reservation:string;id:string;jobId:string;intentId:string;customerId:string;provider:string;action:'capture_initial'|'cancel_initial'|'capture_partial'|'reconcile_capture';amount:string|number;originalOperationId?:string;state?:string};
+/** t142_claim_additional_finance_action builds `amount` from a numeric column, so JSON delivers a number. Fail closed on anything else. */
+function claimTryAmount(value:unknown){
+ if(typeof value==='number'&&Number.isFinite(value))return canonicalTryAmount(String(value));
+ if(typeof value==='string')return canonicalTryAmount(value);
+ throw new Error('t142_claim_amount_invalid');
+}
 export async function processT100Finalization(db:T100Db,id:string,provider:string,ip='127.0.0.1'){
  if(provider==='fake')return t100Rpc(db,'t100_process_fake_finalization',{p_id:id});
  // New live/Sandbox execution stays opt-in. Local development never uses provider credentials implicitly.
@@ -55,7 +61,7 @@ export async function processT103Finalization(db:T100Db,id:string,provider:strin
  for(const part of parts){
   if(part.state==='verified')continue;
   if(part.state!=='pending')return {state:part.state};
-  const claim=await t100Rpc(db,'t103_claim_part',{p_id:part.id,p_parent_reservation:parent.reservation}) as {claimed:boolean;reservation:string;intentId:string;customerId:string;operation:string;amount:string;state?:string;parentState?:string};
+  const claim=await t100Rpc(db,'t103_claim_part',{p_id:part.id,p_parent_reservation:parent.reservation}) as {claimed:boolean;reservation:string;jobId:string;intentId:string;customerId:string;operation:string;amount:string;state?:string;parentState?:string};
   // T145: money already captured is settled from evidence (or blocked) inside the durable claim.
   if(!claim.claimed&&claim.state==='verified'){state=String(claim.parentState??state);continue;}
   if(!claim.claimed)return {state:claim.state??'blocked'};
@@ -72,11 +78,11 @@ export async function processT103Finalization(db:T100Db,id:string,provider:strin
    await t100Rpc(db,'t103_bind_part_operation',{p_id:part.id,p_reservation:claim.reservation,p_operation_id:operationId});
    let result;
    if(operation==='capture')result=await server.capturePart(claim.intentId,claim.customerId,part.id,ip);
-   else if(operation==='cancel')result=await server.cancel(claim.intentId,claim.customerId,{ip,reason:'BUYER_REQUEST',description:'T103 authorization closure'});
+   else if(operation==='cancel')result=await server.cancel(claim.intentId,claim.customerId,{ip,reason:'BUYER_REQUEST',description:'T103 authorization closure',jobId:claim.jobId});
    else{
     const context=await t100Rpc(db,'finance_iyzico_refund_context',{p_intent_id:claim.intentId,p_customer_id:claim.customerId}) as {remainingAmount:string;paymentTransactionId:string};
     if(canonicalTryAmount(context.remainingAmount)!==canonicalTryAmount(claim.amount))throw new Error('t103_full_refund_mismatch');
-    result=await server.refund(claim.intentId,claim.customerId,{refundKey:part.id,amount:canonicalTryAmount(claim.amount),paymentTransactionId:context.paymentTransactionId,ip,reason:'BUYER_REQUEST'});
+    result=await server.refund(claim.intentId,claim.customerId,{refundKey:part.id,amount:canonicalTryAmount(claim.amount),paymentTransactionId:context.paymentTransactionId,ip,reason:'BUYER_REQUEST',jobId:claim.jobId});
    }
    if(result.result.operationId!==operationId)throw new Error('t103_provider_identity_mismatch');
    state=String(await t100Rpc(db,'t103_record_part_result',{p_id:part.id,p_reservation:claim.reservation,p_operation_id:operationId,p_outcome:result.coreApplied?result.result.outcome:'unknown'}));
@@ -105,8 +111,8 @@ export async function processT142AdditionalFinanceAction(db:T100Db,id:string,pro
   const result=claim.action==='reconcile_capture'
    ?await server.reconcile(claim.intentId,claim.customerId,operationId)
    :claim.action==='cancel_initial'
-   ?await server.cancel(claim.intentId,claim.customerId,{ip,reason:'BUYER_REQUEST',description:'T142 rejected additional-cost authorization release'})
-   :await server.captureDecision(claim.intentId,claim.customerId,{decisionId:claim.id,amount:canonicalTryAmount(claim.amount),ip});
+   ?await server.cancel(claim.intentId,claim.customerId,{ip,reason:'BUYER_REQUEST',description:'T142 rejected additional-cost authorization release',jobId:claim.jobId})
+   :await server.captureDecision(claim.intentId,claim.customerId,{decisionId:claim.id,jobId:claim.jobId,amount:claimTryAmount(claim.amount),ip});
   if(result.result.operationId!==operationId)throw new Error('t142_provider_identity_mismatch');
   const state=await t100Rpc(db,'t142_record_additional_finance_result',{p_id:id,p_reservation:claim.reservation,p_operation_id:operationId,p_outcome:result.coreApplied?result.result.outcome:'unknown'});
   return {state:String(state)};
