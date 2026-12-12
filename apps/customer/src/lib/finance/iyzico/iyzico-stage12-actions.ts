@@ -3,7 +3,7 @@ import {customerT100State,customerT100Action} from '@/lib/t100-server';
 import {adminSupabase} from '@/lib/account-supabase';
 import {requireRole} from '@/lib/operation-guard';
 import {FinanceInputError} from '../sandbox-contract';
-import {createIyzicoStage12Server} from './iyzico-stage12-factory';
+import {createIyzicoStage12Server,resolveIyzicoStage12BasketItem} from './iyzico-stage12-factory';
 import {canonicalTryAmount} from './iyzico-money';
 import type {IyzicoPaymentCard} from './iyzico-types';
 
@@ -64,6 +64,8 @@ export async function authorizeIyzicoSandboxIntent(
   const commonAddress={contactName:fullName,city:cityName,country:'Turkey',address:addressLine};
   const server=createIyzicoStage12Server();
   const scope=await server.intentScope(intentId,account.id);
+  const basketItem=await resolveIyzicoStage12BasketItem(intentId,scope,{id:request.id,price:scope.amount,
+    name:scope.purpose==='additional'?'HizmetPey ek maliyet':'HizmetPey test hizmeti',category1:'Hizmet',itemType:'VIRTUAL'});
   const payload={
     paymentCard,
     buyer:{id:account.id,name:split.name,surname:split.surname,gsmNumber:phone(required(user.phone,'invalid_profile_phone')),
@@ -71,8 +73,7 @@ export async function authorizeIyzicoSandboxIntent(
       lastLoginDate:iyzicoDate(user.created_at),registrationDate:iyzicoDate(user.created_at),
       registrationAddress:addressLine,ip,city:cityName,country:'Turkey'},
     shippingAddress:commonAddress,billingAddress:commonAddress,
-    basketItems:[{id:request.id,price:scope.amount,
-      name:scope.purpose==='additional'?'HizmetPey ek maliyet':'HizmetPey test hizmeti',category1:'Hizmet',itemType:'VIRTUAL'}],
+    basketItems:[basketItem],
   } as const;
   return scope.purpose==='additional'
     ?server.directCharge(intentId,account.id,payload)

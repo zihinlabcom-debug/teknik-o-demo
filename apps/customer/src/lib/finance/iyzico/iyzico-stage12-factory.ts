@@ -5,6 +5,12 @@ import {loadIyzicoSandboxConfig} from './iyzico-config';
 import {IyzicoStage12Repository} from './iyzico-stage12-repository';
 import {IyzicoStage12Server} from './iyzico-stage12-server';
 import {IyzicoHttpTransport} from './iyzico-transport';
+import {FinanceInputError} from '../sandbox-contract';
+import {parseIyzicoMarketplaceConfig} from './iyzico-config-contract';
+import {MarketplaceBasketError,resolveStage12BasketItem} from './iyzico-marketplace-basket';
+import {SubmerchantError} from '../marketplace/submerchant-contract';
+import type {IyzicoStage12Scope} from './iyzico-stage12-contract';
+import type {IyzicoBasketItem} from './iyzico-types';
 
 export function createIyzicoStage12Server(){
   const config=loadIyzicoSandboxConfig();
@@ -12,4 +18,28 @@ export function createIyzicoStage12Server(){
   return new IyzicoStage12Server(
     new IyzicoSandboxAdapter(config,client),new IyzicoStage12Repository(),process.env,
   );
+}
+
+/**
+ * T154 A4: basket item for the PRE_AUTH / T143 additional-charge request. With IYZICO_MARKETPLACE_ENABLED off (the
+ * default) the given standard item is returned as is and nothing else is read, so the standard request is unchanged.
+ * Marketplace values (sub-merchant key and price) come only from server-side rows, never from the browser.
+ */
+export async function resolveIyzicoStage12BasketItem(
+  intentId:string,scope:IyzicoStage12Scope,base:IyzicoBasketItem,
+):Promise<IyzicoBasketItem>{
+  let marketplaceEnabled:boolean;
+  try{marketplaceEnabled=parseIyzicoMarketplaceConfig(process.env).enabled;}
+  catch{throw new FinanceInputError('marketplace_flag_invalid',503,'Ödeme altyapısı yapılandırması geçersiz.');}
+  if(!marketplaceEnabled)return base;
+  try{
+    const resolved=await resolveStage12BasketItem({marketplaceEnabled,purpose:scope.purpose??'initial',
+      environment:'sandbox',base,serviceRequestId:scope.serviceRequestId,
+      ports:new IyzicoStage12Repository().marketplaceBasketPorts(intentId)});
+    return resolved.item;
+  }catch(error){
+    if(error instanceof MarketplaceBasketError||error instanceof SubmerchantError)
+      throw new FinanceInputError(error.code,error.status,error.message);
+    throw new FinanceInputError('marketplace_basket_unavailable',503,'Pazaryeri ödemesi şu anda başlatılamıyor.');
+  }
 }
