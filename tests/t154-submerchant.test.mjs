@@ -412,3 +412,27 @@ test('A3-14 teknisyen rotası: oturumdan kimlik, yalnız güvenli görünüm, g�
     assert.doesNotMatch(src,/console\.|process\.env/,`${file}: log veya ortam okuma yok`);
   }
 });
+
+test('A3-15 T151/T152 guard (strict): A3 was allowed as the only pending file, is recorded byte-exactly on TEST, and is now refused', async()=>{
+  const {evaluate,loadManifest}=await import('../scripts/t151-migration-guard.mjs');
+  const crypto=await import('node:crypto');
+  const V='20261213100000',FILE='supabase/migrations/20261213100000_t154_a3_submerchant_writers.sql';
+  const migPath=new URL(`../${FILE}`,import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1');
+  const privileges={current_user:'postgres',can_create_in_public:true,rls_off_tables:[],secdef_without_search_path:[]};
+  const current=loadManifest();
+  const snap=m=>m.history.map(e=>({version:e.version,name:e.name,md5:e.md5_statements}));
+  // State right before the approved TEST apply (2026-12-12): A3 is the only pending file and is allowed.
+  const before={...current,history:current.history.filter(e=>e.version<V)};
+  assert.equal(before.history.length,16);
+  const r=evaluate({manifest:before,projectRef:before.project_ref,snapshot:snap(before),pending:[migPath],privileges,strict:true});
+  assert.equal(r.status,'allowed');assert.deepEqual(r.pending.map(p=>p.version),[V]);
+  // After the apply: the live record is the committed file byte for byte (LF), and the guard refuses a re-run.
+  const rec=current.history.find(e=>e.version===V);
+  assert.deepEqual([rec.name,rec.statements,rec.repo_migration],['t154_a3_submerchant_writers',1,FILE]);
+  const st=JSON.parse(read(`supabase/hosted-test/${rec.file}`));
+  assert.deepEqual(st,[read(FILE).replace(/\r\n/g,'\n')]);
+  assert.equal(crypto.createHash('md5').update(st.join('\n;\n')).digest('hex'),rec.md5_statements);
+  assert.equal(rec.md5_statements,'684ec252ba13e25c74264f61c404df54');
+  assert.throws(()=>evaluate({manifest:current,projectRef:current.project_ref,snapshot:snap(current),pending:[migPath],privileges,strict:true}),
+    e=>e.code==='T151_ALREADY_APPLIED');
+});

@@ -142,6 +142,14 @@
    "md5_statements": "17afd9debf8e06fd6ef39241f52c2377",
    "file": "history/20261212100000_t154_a1_marketplace_foundation.json",
    "repo_migration": "supabase/migrations/20261212100000_t154_a1_marketplace_foundation.sql"
+  },
+  {
+   "version": "20261213100000",
+   "name": "t154_a3_submerchant_writers",
+   "statements": 1,
+   "md5_statements": "684ec252ba13e25c74264f61c404df54",
+   "file": "history/20261213100000_t154_a3_submerchant_writers.json",
+   "repo_migration": "supabase/migrations/20261213100000_t154_a3_submerchant_writers.sql"
   }
  ]
 }
