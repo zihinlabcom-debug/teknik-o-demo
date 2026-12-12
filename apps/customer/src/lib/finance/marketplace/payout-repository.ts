@@ -1,4 +1,4 @@
-// T154 A5 — payout persistence through the A5 service_role RPCs only (no direct table writes). The RPC client is
+// T154 A5/A6 — payout persistence through the A5 service_role RPCs only (no direct table writes). The RPC client is
 // injected; this module performs no other I/O and never logs. Database error texts are mapped to stable codes.
 import {
   PayoutError,parsePayoutCandidates,parsePayoutClaim,parsePayoutLease,parsePayoutMutationClaim,parsePayoutStep,
@@ -23,11 +23,14 @@ export interface PayoutStore{
   release(assignmentId:string,leaseToken:string,delaySeconds:number,errorCode:string|null):Promise<void>;
 }
 
+const minorArg=(v:bigint|null|undefined)=>v===null||v===undefined?null:String(v);
+
 export function mapPayoutDbError(message:string|undefined):PayoutError{
   const raw=message??'';
   if(/lease lost/i.test(raw))return new PayoutError('payout_lease_lost',409,'Hak ediş işlemi başka bir çalışana geçti.');
   if(/fingerprint mismatch/i.test(raw))return new PayoutError('payout_fingerprint_mismatch',409,'Hak ediş işlemi parmak izi uyuşmuyor.');
   if(/marketplace disabled/i.test(raw))return new PayoutError('marketplace_disabled',503,'Pazaryeri kipi kapalı.');
+  if(/registration in flight/i.test(raw))return new PayoutError('payout_registration_busy',409,'Hak ediş kaydı başka bir çalışanda.');
   if(/not claimed/i.test(raw))return new PayoutError('payout_operation_not_claimed',409,'Hak ediş işlemi sahiplenilmemiş.');
   if(/mismatch|invalid|not eligible|not completed|not verified|manual review|already registered/i.test(raw))
     return new PayoutError('payout_refused',409,'Hak ediş işlemi reddedildi.');
@@ -54,7 +57,10 @@ export class SupabasePayoutStore implements PayoutStore{
       p_payment_transaction_id:o?.paymentTransactionId??null,p_key_sha256:o?.keySha256??null,
       p_price_minor:o?String(o.priceMinor):null,p_paid_minor:o?String(o.paidMinor):null,
       p_submerchant_price_minor:o?String(o.submerchantPriceMinor):null,p_payout_minor:o?String(o.payoutMinor):null,
-      p_transaction_status:o?o.transactionStatus:null,p_phase:o?.phase??null}));
+      p_transaction_status:o?o.transactionStatus:null,p_phase:o?.phase??null,
+      p_merchant_payout_minor:minorArg(o?.merchantPayoutMinor),p_iyzi_commission_minor:minorArg(o?.iyziCommissionMinor),
+      p_iyzi_fee_minor:minorArg(o?.iyziFeeMinor),p_blockage_merchant_minor:minorArg(o?.blockageMerchantMinor),
+      p_blockage_submerchant_minor:minorArg(o?.blockageSubMerchantMinor)}));
   }
   async registerItem(intentId:string,evidenceOperationId:string){
     const id=await this.call('t154_payout_register_item',{p_intent_id:intentId,p_evidence_operation_id:evidenceOperationId});

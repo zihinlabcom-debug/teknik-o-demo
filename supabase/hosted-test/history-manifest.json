@@ -158,6 +158,14 @@
    "md5_statements": "1d41f69bdebc75e04b815be587b42dd2",
    "file": "history/20261214100000_t154_a5_marketplace_payout.json",
    "repo_migration": "supabase/migrations/20261214100000_t154_a5_marketplace_payout.sql"
+  },
+  {
+   "version": "20261216100000",
+   "name": "t154_a6_payout_automation",
+   "statements": 1,
+   "md5_statements": "c8c25624730c3433c0084f1b4e976042",
+   "file": "history/20261216100000_t154_a6_payout_automation.json",
+   "repo_migration": "supabase/migrations/20261216100000_t154_a6_payout_automation.sql"
   }
  ]
 }

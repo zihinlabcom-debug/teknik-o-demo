@@ -382,6 +382,10 @@ export function parseIyzicoItemTransactions(response:IyzicoResponse):Marketplace
       ...(optionalMinor(item.subMerchantPrice)!==undefined?{subMerchantPriceMinor:optionalMinor(item.subMerchantPrice)}:{}),
       ...(optionalMinor(item.subMerchantPayoutAmount)!==undefined?{subMerchantPayoutMinor:optionalMinor(item.subMerchantPayoutAmount)}:{}),
       ...(optionalMinor(item.merchantPayoutAmount)!==undefined?{merchantPayoutMinor:optionalMinor(item.merchantPayoutAmount)}:{}),
+      ...(optionalMinor(item.iyziCommissionRateAmount)!==undefined?{iyziCommissionMinor:optionalMinor(item.iyziCommissionRateAmount)}:{}),
+      ...(optionalMinor(item.iyziCommissionFee)!==undefined?{iyziFeeMinor:optionalMinor(item.iyziCommissionFee)}:{}),
+      ...(optionalMinor(item.blockageRateAmountMerchant)!==undefined?{blockageMerchantMinor:optionalMinor(item.blockageRateAmountMerchant)}:{}),
+      ...(optionalMinor(item.blockageRateAmountSubMerchant)!==undefined?{blockageSubMerchantMinor:optionalMinor(item.blockageRateAmountSubMerchant)}:{}),
     });
   });
 }

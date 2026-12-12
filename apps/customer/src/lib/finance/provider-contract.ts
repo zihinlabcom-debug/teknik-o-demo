@@ -52,7 +52,15 @@ export type MarketplaceItemState=Readonly<{
   subMerchantKey?:string;
   subMerchantPriceMinor?:bigint;
   subMerchantPayoutMinor?:bigint;
+  /** iyzico: amount to the merchant after fees/commissions AND blockages (informational; never used as the fee). */
   merchantPayoutMinor?:bigint;
+  /** iyzico processing commission distributed to the item (iyziCommissionRateAmount). */
+  iyziCommissionMinor?:bigint;
+  /** iyzico processing (fixed) fee distributed to the item (iyziCommissionFee). */
+  iyziFeeMinor?:bigint;
+  /** Risk blockage held back by iyzico (not a fee; released later). */
+  blockageMerchantMinor?:bigint;
+  blockageSubMerchantMinor?:bigint;
 }>;
 
 export type MarketplaceProviderResult=Readonly<{

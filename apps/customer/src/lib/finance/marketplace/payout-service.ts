@@ -1,4 +1,4 @@
-// T154 A5 — marketplace payout worker: POST_AUTH (or T143 AUTH) -> item_update -> item_retrieve -> item_approve.
+// T154 A5/A6 — marketplace payout worker: POST_AUTH (or T143 AUTH) -> item_update -> item_retrieve -> item_approve.
 //
 // Safety rules (plan §2.4–§2.5, §8.4–§8.5):
 // - Every provider call is claimed in the database ledger first (finance_marketplace_operations) under a lease of the
@@ -32,11 +32,19 @@ export interface PayoutProviderPort{
  */
 export type PayoutItemVerifier=typeof verifyMarketplaceItem;
 
-export type PayoutRunResult=Readonly<{assignmentId:string;state:string;code?:string;steps:number}>;
+export type PayoutRunResult=Readonly<{assignmentId:string;state:string;code?:string;steps:number;stoppedByBudget?:true}>;
+/** A6 (B5): returns false once the tick's time budget is spent; checked before every provider call. */
+export type PayoutBudget=()=>boolean;
+const UNLIMITED:PayoutBudget=()=>true;
 export type PayoutRegisterResult=Readonly<{intentId:string;state:'registered'|'unverified'|'error';code?:string}>;
 
-/** iyzico deterministic declines (T153): 5223 already approved, 5225 update during PRE_AUTH. Nothing else is final. */
-const DETERMINISTIC_DECLINES=new Set(['5223','5225']);
+/**
+ * iyzico deterministic declines (T153): 5225 update during PRE_AUTH; 5223 "already approved" on item_update. A6 (B4):
+ * 5223 on item_approve is NOT final — a concurrent or delayed earlier approve may have landed, so it is recorded as
+ * unknown and the next signed item_retrieve decides (status 2 -> approved). Nothing else is final.
+ */
+const DETERMINISTIC_DECLINES:Readonly<Record<'item_update'|'item_approve',ReadonlySet<string>>>=Object.freeze({
+  item_update:new Set(['5223','5225']),item_approve:new Set(['5225'])});
 const TERMINAL=new Set(['approved','blocked','failed','superseded']);
 
 function safeCode(value:unknown,fallback:string):string{
@@ -59,14 +67,16 @@ export function payoutObservation(result:MarketplaceProviderResult,paymentTransa
   if(payout===undefined)return null;
   return Object.freeze({paymentTransactionId:item.paymentTransactionId,keySha256:keySha256(item.subMerchantKey),
     priceMinor:item.priceMinor,paidMinor:item.paidPriceMinor,submerchantPriceMinor:item.subMerchantPriceMinor,
-    payoutMinor:payout,transactionStatus:item.transactionStatus,phase});
+    payoutMinor:payout,transactionStatus:item.transactionStatus,phase,merchantPayoutMinor:item.merchantPayoutMinor??null,
+    iyziCommissionMinor:item.iyziCommissionMinor??null,iyziFeeMinor:item.iyziFeeMinor??null,
+    blockageMerchantMinor:item.blockageMerchantMinor??null,blockageSubMerchantMinor:item.blockageSubMerchantMinor??null});
 }
 
-function mutationOutcome(result:MarketplaceProviderResult):'accepted'|'declined'|'unknown'{
+function mutationOutcome(operation:'item_update'|'item_approve',result:MarketplaceProviderResult):'accepted'|'declined'|'unknown'{
   if(result.outcome==='accepted_unverified')return 'accepted';
   // Local refusals (flag off, validation, hold, evidence) never reached iyzico: recorded as unknown so that only a
   // signed retrieve can close them; only iyzico's deterministic declines are final.
-  if(result.outcome==='declined'&&typeof result.errorCode==='string'&&DETERMINISTIC_DECLINES.has(result.errorCode))return 'declined';
+  if(result.outcome==='declined'&&typeof result.errorCode==='string'&&DETERMINISTIC_DECLINES[operation].has(result.errorCode))return 'declined';
   return 'unknown';
 }
 
@@ -75,9 +85,13 @@ export class PayoutService{
     private readonly verifyItem:PayoutItemVerifier){}
 
   /** Registers captured marketplace payments (item row + planned assignment) from a signed item_retrieve. */
-  async registerCandidates(limit=10):Promise<PayoutRegisterResult[]>{
+  async registerCandidates(limit=10,budget:PayoutBudget=UNLIMITED):Promise<PayoutRegisterResult[]>{
     const out:PayoutRegisterResult[]=[];
-    for(const candidate of await this.store.candidates(limit))out.push(await this.registerOne(candidate));
+    if(!budget())return out;
+    for(const candidate of await this.store.candidates(limit)){
+      if(!budget())break;
+      out.push(await this.registerOne(candidate));
+    }
     return out;
   }
 
@@ -86,10 +100,17 @@ export class PayoutService{
       const fingerprint=payoutOperationFingerprint({operation:'item_retrieve',assignmentId:null,assignmentRevision:null,
         intentId:c.intentId,paymentTransactionId:'',targetKeySha256:'',submerchantPriceMinor:null,payoutMinor:null});
       const claim=await this.store.claimRetrieve(c.intentId,null,null,fingerprint);
-      const result=await this.provider.itemRetrieve({operationId:claim.operationId,businessOperationKey:claim.businessOperationKey,
-        conversationId:claim.conversationId,paymentId:c.paymentId,basketId:c.basketId,
-        authorizationAmount:c.authorizationAmount as IyzicoItemRetrieveInput['authorizationAmount'],
-        capturedAmount:c.capturedAmount as IyzicoItemRetrieveInput['capturedAmount']});
+      // A6 (B2): a throwing provider must not leave the claimed read in_flight; it is closed as unknown at once.
+      let result:MarketplaceProviderResult;
+      try{
+        result=await this.provider.itemRetrieve({operationId:claim.operationId,businessOperationKey:claim.businessOperationKey,
+          conversationId:claim.conversationId,paymentId:c.paymentId,basketId:c.basketId,
+          authorizationAmount:c.authorizationAmount as IyzicoItemRetrieveInput['authorizationAmount'],
+          capturedAmount:c.capturedAmount as IyzicoItemRetrieveInput['capturedAmount']});
+      }catch{
+        result={provider:'iyzico',operation:'item_retrieve',operationId:claim.operationId,conversationId:claim.conversationId,
+          outcome:'unknown',signatureVerified:false,retryable:false,errorCode:'iyzico_unexpected_error'};
+      }
       const observation=payoutObservation(result,null);
       await this.store.finalizeRetrieve(claim.operationId,claim.claimToken,observation,
         observation?null:safeCode(result.errorCode,'item_retrieve_unverified'));
@@ -117,7 +138,10 @@ export class PayoutService{
 
   private async retrieve(lease:PayoutLease){
     const claim=await this.store.claimRetrieve(lease.intentId,lease.assignmentId,lease.leaseToken,this.fingerprint(lease,'item_retrieve'));
-    const result=await this.provider.itemRetrieve(this.retrieveInput(lease,claim));
+    let result:MarketplaceProviderResult;
+    try{result=await this.provider.itemRetrieve(this.retrieveInput(lease,claim));}
+    catch{result={provider:'iyzico',operation:'item_retrieve',operationId:claim.operationId,conversationId:claim.conversationId,
+      outcome:'unknown',signatureVerified:false,retryable:false,errorCode:'iyzico_unexpected_error'};}
     const observation=payoutObservation(result,lease.paymentTransactionId);
     const step=await this.store.finalizeRetrieve(claim.operationId,claim.claimToken,observation,
       observation?null:safeCode(result.errorCode,'item_retrieve_unverified'));
@@ -135,7 +159,7 @@ export class PayoutService{
     try{result=await send(claim);}
     catch{result={provider:'iyzico',operation,operationId:claim.operationId,conversationId:claim.conversationId,
       outcome:'unknown',signatureVerified:false,retryable:false,errorCode:'iyzico_unexpected_error'};}
-    const outcome=mutationOutcome(result);
+    const outcome=mutationOutcome(operation,result);
     const step=await this.store.finalizeMutation(claim.operationId,claim.claimToken,outcome,
       typeof result.errorCode==='string'?result.errorCode:null);
     return {state:step.state==='failed'?'failed':outcome,code:typeof result.errorCode==='string'?result.errorCode:undefined};
@@ -168,19 +192,25 @@ export class PayoutService{
    * Leases the next due assignment and advances it as far as one lease allows. Every mutation is preceded and
    * followed by a signed retrieve ("fresh" evidence); the database decides each state change.
    */
-  async processNext(leaseSeconds=180):Promise<PayoutRunResult|null>{
+  async processNext(leaseSeconds=180,budget:PayoutBudget=UNLIMITED):Promise<PayoutRunResult|null>{
+    if(!budget())return null;
     const lease=await this.store.claimNext(leaseSeconds);
     if(!lease)return null;
-    let state:string=lease.state;let code:string|undefined;let steps=0;let delay=0;
+    let state:string=lease.state;let code:string|undefined;let steps=0;let delay=0;let stopped=false;
+    // A6 (B9): backoff grows with the assignment's own release count (capped at 1 h).
+    const backoff=(floor=0)=>payoutBackoffSeconds(Math.max((lease.attemptCount??0)+1,floor));
     let fresh=false;let evidence:MarketplaceProviderResult|null=null;
     const holdSeconds=()=>Math.max(60,Math.ceil((Date.parse(lease.approveNotBefore)-Date.parse(lease.databaseNow))/1000));
     try{
-      if(!lease.basketId){code='payout_basket_unknown';delay=payoutBackoffSeconds(lease.unresolvedOperations+1);}
+      if(!lease.basketId){code='payout_basket_unknown';delay=backoff(lease.unresolvedOperations+1);}
       else while(steps<PAYOUT_MAX_STEPS_PER_LEASE&&!TERMINAL.has(state)){
+        // A6 (B5): never start a provider call after the budget; the row is released due now and resumes with a
+        // fresh signed retrieve on the next tick (state lives in the database).
+        if(!budget()){stopped=true;code=code??'payout_tick_budget';break;}
         steps++;
         if(!fresh){
           const r=await this.retrieve(lease);
-          if(r.step.state==='unknown'){code='item_retrieve_unverified';delay=payoutBackoffSeconds(lease.unresolvedOperations+1);break;}
+          if(r.step.state==='unknown'){code='item_retrieve_unverified';delay=backoff(lease.unresolvedOperations+1);break;}
           state=r.step.state;code=r.step.code;evidence=r.result;fresh=true;
           continue;
         }
@@ -198,20 +228,20 @@ export class PayoutService{
         if(m.state==='blocked'||m.state==='failed'){state=m.state;code=m.code;break;}
         if(m.state==='refused'){
           code=m.code;
-          delay=m.code==='payout_hold_24h'?holdSeconds():payoutBackoffSeconds(Math.max(lease.updateAttempts,lease.approveAttempts)+1);
+          delay=m.code==='payout_hold_24h'?holdSeconds():backoff(Math.max(lease.updateAttempts,lease.approveAttempts)+1);
           break;
         }
         state=state==='verified'?'approving':state==='planned'?'updating':state;
         fresh=false;evidence=null;
       }
     }catch(error){
-      code=error instanceof PayoutError?error.code:'payout_step_failed';delay=payoutBackoffSeconds(1);
+      code=error instanceof PayoutError?error.code:'payout_step_failed';delay=backoff(1);
       if(code==='payout_lease_lost')return Object.freeze({assignmentId:lease.assignmentId,state,code,steps});
     }
     if(!TERMINAL.has(state)){
-      try{await this.store.release(lease.assignmentId,lease.leaseToken,delay||payoutBackoffSeconds(1),code??null);}
+      try{await this.store.release(lease.assignmentId,lease.leaseToken,stopped?0:(delay||backoff(1)),code??null);}
       catch{/* the lease simply expires */}
     }
-    return Object.freeze({assignmentId:lease.assignmentId,state,...(code?{code}:{}),steps});
+    return Object.freeze({assignmentId:lease.assignmentId,state,...(code?{code}:{}),steps,...(stopped?{stoppedByBudget:true as const}:{})});
   }
 }

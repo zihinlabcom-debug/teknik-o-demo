@@ -1,7 +1,10 @@
-// T154 A5 — marketplace payout tick (durable queue in finance_payout_assignments, leased by the database).
+// T154 A5/A6 — marketplace payout tick (durable queue in finance_payout_assignments, leased by the database).
 // Off unless BOTH switches are on: IYZICO_MARKETPLACE_ENABLED (environment) and merchant_model='marketplace'
-// (database; every A5 RPC refuses or returns nothing otherwise). Not wired to any cron route in A5: the standard
-// T100 tick (runT100Tick) is unchanged. Wiring needs its own approval (A6).
+// (database; every payout RPC refuses or returns nothing otherwise). A6: called only by the dedicated
+// /api/internal/t154/payout-tick route; the standard T100 tick (runT100Tick) stays independent.
+// B5: a wall-clock budget (default 40 s, cap 50 s) is checked before every provider call; no new lease starts in the
+// last 15 s; at most `register` registration reads and `process` leases per run (default 10, cap 50). B10: every run
+// that reaches the database is recorded in finance_payout_tick_runs with counts only.
 import 'server-only';
 import {adminSupabase} from '@/lib/account-supabase';
 import {IyzicoMarketplaceAdapter,verifyMarketplaceItem} from '../iyzico/iyzico-adapter';
@@ -10,30 +13,52 @@ import {loadIyzicoSandboxConfig} from '../iyzico/iyzico-config';
 import {parseIyzicoMarketplaceConfig} from '../iyzico/iyzico-config-contract';
 import {IyzicoHttpTransport} from '../iyzico/iyzico-transport';
 import {SupabasePayoutStore,type PayoutRpcClient} from './payout-repository';
-import {PayoutService,type PayoutRegisterResult,type PayoutRunResult} from './payout-service';
+import {PayoutService,type PayoutBudget} from './payout-service';
+import {summarizePayoutTick,payoutTickBudget,type PayoutTickCounts} from './payout-tick-contract';
 
 export type PayoutTickResult=Readonly<
-  {state:'disabled'|'configuration_invalid'}|
-  {state:'ran';registered:readonly PayoutRegisterResult[];processed:readonly PayoutRunResult[]}
+  {state:'disabled'|'configuration_invalid'|'marketplace_disabled'|'tick_overlap'}|
+  {state:'ran'|'failed';counts:PayoutTickCounts}
 >;
 
+type TickRpc={rpc(fn:string,args?:Record<string,unknown>):PromiseLike<{data:unknown;error:{message?:string}|null}>};
+
 export async function runT154MarketplacePayoutTick(
-  env:Record<string,string|undefined>=process.env,limits:Readonly<{register?:number;process?:number}>={},
+  env:Record<string,string|undefined>=process.env,
+  limits:Readonly<{register?:number;process?:number;budgetMs?:number}>={},
+  now:()=>number=Date.now,
 ):Promise<PayoutTickResult>{
   let enabled:boolean;
   try{enabled=parseIyzicoMarketplaceConfig(env).enabled;}catch{return Object.freeze({state:'configuration_invalid' as const});}
   if(!enabled)return Object.freeze({state:'disabled' as const});
-  const config=loadIyzicoSandboxConfig();
-  const adapter=new IyzicoMarketplaceAdapter(config,parseIyzicoMarketplaceConfig(env),
-    new IyzicoMarketplaceClient(new IyzicoHttpTransport(config)));
-  const service=new PayoutService(new SupabasePayoutStore(adminSupabase() as unknown as PayoutRpcClient),adapter,
-    verifyMarketplaceItem);
-  const registered=await service.registerCandidates(Math.min(Math.max(limits.register??10,1),50));
-  const processed:PayoutRunResult[]=[];
-  for(let i=0;i<Math.min(Math.max(limits.process??10,1),50);i++){
-    const result=await service.processNext();
-    if(!result)break;
-    processed.push(result);
+  const db=adminSupabase() as unknown as TickRpc&PayoutRpcClient;
+  const begin=await db.rpc('t154_payout_tick_begin');
+  const runId=(begin.data as {runId?:unknown;reason?:unknown}|null)?.runId;
+  if(begin.error||typeof runId!=='number'){
+    const reason=(begin.data as {reason?:unknown}|null)?.reason;
+    return Object.freeze({state:reason==='tick_overlap'?'tick_overlap' as const:'marketplace_disabled' as const});
   }
-  return Object.freeze({state:'ran' as const,registered,processed});
+  const budget=payoutTickBudget(now,limits.budgetMs);
+  const counts=summarizePayoutTick([],[]);
+  let failed=false;
+  try{
+    const config=loadIyzicoSandboxConfig();
+    const adapter=new IyzicoMarketplaceAdapter(config,parseIyzicoMarketplaceConfig(env),
+      new IyzicoMarketplaceClient(new IyzicoHttpTransport(config)));
+    const service=new PayoutService(new SupabasePayoutStore(db),adapter,verifyMarketplaceItem);
+    const callBudget:PayoutBudget=budget.provider;
+    const registered=await service.registerCandidates(Math.min(Math.max(limits.register??10,1),50),callBudget);
+    const processed=[];
+    for(let i=0;i<Math.min(Math.max(limits.process??10,1),50);i++){
+      const result=await service.processNext(180,budget.lease);
+      if(!result)break;
+      processed.push(result);
+      if(result.stoppedByBudget)break;
+    }
+    Object.assign(counts,summarizePayoutTick(registered,processed));
+  }catch{failed=true;}
+  try{await db.rpc('t154_payout_tick_finish',{p_run_id:runId,p_state:failed?'failed':'succeeded',
+    p_code:failed?'tick_failed':(counts.budgetStops>0?'tick_budget_reached':null),p_counts:counts});}
+  catch{/* the run is closed as abandoned after 10 minutes */}
+  return Object.freeze({state:failed?'failed' as const:'ran' as const,counts:Object.freeze({...counts})});
 }

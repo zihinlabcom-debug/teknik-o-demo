@@ -38,6 +38,7 @@ function iconFor(href:string):IconName{
   if(href.includes('musteriler'))return 'customers';
   if(href.includes('ustalar'))return 'technicians';
   if(href.includes('ek-maliyet'))return 'finance';
+  if(href.includes('hak-edis'))return 'finance';
   if(href.includes('sikayetler'))return 'support';
   if(href.includes('garanti'))return 'warranty';
   if(href.includes('pilot-kpi'))return 'chart';

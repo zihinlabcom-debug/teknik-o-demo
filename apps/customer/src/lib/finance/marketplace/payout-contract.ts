@@ -1,4 +1,4 @@
-// T154 A5 — marketplace payout: shared types, parsing of server rows and the payout operation fingerprint.
+// T154 A5/A6 — marketplace payout: shared types, parsing of server rows and the payout operation fingerprint.
 // Pure module: no I/O, no logging. Raw sub-merchant keys stay in server memory only; they never enter a fingerprint
 // (sha256 digests only) and never reach a client.
 import {createHash} from 'node:crypto';
@@ -29,6 +29,8 @@ export type PayoutLease=Readonly<{
   itemPriceMinor:bigint;paidMinor:bigint;technicianMinor:bigint;submerchantPriceMinor:bigint;
   targetSubmerchantKey:string;serviceCompletedAt:string;approveNotBefore:string;databaseNow:string;
   unresolvedOperations:number;updateAttempts:number;approveAttempts:number;
+  /** A6 (B9): releases so far; drives the backoff. */
+  attemptCount:number;
 }>;
 
 export type PayoutClaim=Readonly<{operationId:string;businessOperationKey:string;conversationId:string;claimToken:string;attempt:number}>;
@@ -39,6 +41,10 @@ export type PayoutStepState=Readonly<{state:string;code?:string}>;
 export type PayoutObservation=Readonly<{
   paymentTransactionId:string;keySha256:string;priceMinor:bigint;paidMinor:bigint;submerchantPriceMinor:bigint;
   payoutMinor:bigint;transactionStatus:number;phase:'AUTH'|'PRE_AUTH'|'POST_AUTH';
+  /** A6 (B6): signed per-item figures, or null when the answer does not carry them. Never guessed. The fee is
+   * iyziCommissionMinor + iyziFeeMinor; merchantPayoutMinor nets blockages too and is informational only. */
+  merchantPayoutMinor:bigint|null;iyziCommissionMinor:bigint|null;iyziFeeMinor:bigint|null;
+  blockageMerchantMinor:bigint|null;blockageSubMerchantMinor:bigint|null;
 }>;
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -86,6 +92,7 @@ export function parsePayoutLease(value:unknown):PayoutLease|null{
     serviceCompletedAt:iso(r.serviceCompletedAt),approveNotBefore:iso(r.approveNotBefore),databaseNow:iso(r.databaseNow),
     unresolvedOperations:count(r.unresolvedOperations),updateAttempts:count(r.updateAttempts),
     approveAttempts:count(r.approveAttempts),
+    attemptCount:r.attemptCount===undefined?0:count(r.attemptCount),
   });
 }
 
@@ -148,8 +155,8 @@ export function minorToTryAmount(value:bigint):TryAmount{
   return `${value/hundred}.${rest}` as unknown as TryAmount;
 }
 
-/** Bounded exponential backoff for a released lease (1 min .. 1 h). */
+/** Bounded exponential backoff for a released lease (1 min .. 1 h; A6/B9 reaches the 1 h cap at attempt 7). */
 export function payoutBackoffSeconds(attempt:number):number{
-  const n=Number.isSafeInteger(attempt)&&attempt>0?Math.min(attempt,6):1;
+  const n=Number.isSafeInteger(attempt)&&attempt>0?Math.min(attempt,7):1;
   return Math.min(60*2**(n-1),3600);
 }

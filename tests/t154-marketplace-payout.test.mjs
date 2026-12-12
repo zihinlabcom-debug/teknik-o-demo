@@ -372,10 +372,11 @@ function walk(dir,out=[]){
   }
   return out;
 }
-test('A5-22 kuyruk hiçbir rotaya bağlı değil; standart T100 tick değişmedi; bayrak ve server-only korumaları var',()=>{
+test('A5-22 kuyruk yalnızca A6 hak ediş rotasına bağlı; standart T100 tick değişmedi; bayrak ve server-only korumaları var',()=>{
   const root=new URL('../apps/customer/src/',import.meta.url);
   const importers=walk(root.pathname.replace(/^\/([A-Za-z]:)/,'$1')).filter(f=>!f.endsWith('payout-queue.ts')&&/payout-queue/.test(readFileSync(f,'utf8')));
-  assert.deepEqual(importers,[],'payout tick is not wired (A6)');
+  // A6: the only importer is the dedicated payout-tick route (separate secret); T100 tick stays independent.
+  assert.deepEqual(importers.map(f=>f.replace(/\\/g,'/').replace(/^.*apps\/customer\/src\//,'')),['app/api/internal/t154/payout-tick/route.ts'],'payout tick wired only to its own route');
   assert.ok(!/payout|marketplace/i.test(read('src/lib/t100-service-server.ts')),'runT100Tick untouched');
   const queue=read('apps/customer/src/lib/finance/marketplace/payout-queue.ts');
   assert.match(queue,/^import 'server-only';/m);

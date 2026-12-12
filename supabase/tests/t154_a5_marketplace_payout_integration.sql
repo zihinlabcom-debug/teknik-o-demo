@@ -453,7 +453,12 @@ do $$ begin
     and not has_table_privilege('service_role','public.finance_marketplace_operations','UPDATE')
     and has_function_privilege('service_role','public.t154_payout_claim_next(integer)','EXECUTE')
     and not has_function_privilege('anon','public.t154_payout_claim_mutation(uuid,uuid,text,text,integer,text,bigint,bigint)','EXECUTE')
-    and not has_function_privilege('authenticated','public.t154_payout_finalize_retrieve(text,uuid,boolean,text,text,text,bigint,bigint,bigint,bigint,smallint,text)','EXECUTE')
+    -- signature-agnostic: A6 (20261216100000) replaces this function with a longer signature; no overload may be
+    -- executable by clients before or after A6
+    and not exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public'
+      and p.proname='t154_payout_finalize_retrieve' and has_function_privilege('authenticated',p.oid,'EXECUTE'))
+    and exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public'
+      and p.proname='t154_payout_finalize_retrieve' and has_function_privilege('service_role',p.oid,'EXECUTE'))
     and not has_function_privilege('service_role','public.t154_payout_approve_gate(uuid,text,bigint,bigint,integer)','EXECUTE')
     and not has_function_privilege('service_role','public.t154_payout_block(uuid,text)','EXECUTE'),'S7 privileges');
 end $$;
