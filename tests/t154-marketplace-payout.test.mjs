@@ -403,3 +403,28 @@ test('A5-24 rollback yalnızca boş A5 nesnelerinde çalışır ve A1 fonksiyonl
   assert.match(rollback,/create or replace function public\.t154_guard_payment_item/);
   assert.ok(!/delete from public\.finance_iyzico_operations|truncate/i.test(rollback),'never deletes ledger rows');
 });
+
+test('A5-26 T151/T152 guard (strict): A5 was allowed as the only pending file, is recorded byte-exactly on TEST, and is now refused', async()=>{
+  const {evaluate,loadManifest}=await import('../scripts/t151-migration-guard.mjs');
+  const crypto=await import('node:crypto');
+  const V='20261214100000',FILE='supabase/migrations/20261214100000_t154_a5_marketplace_payout.sql';
+  const migPath=new URL(`../${FILE}`,import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1');
+  const privileges={current_user:'postgres',can_create_in_public:true,rls_off_tables:[],secdef_without_search_path:[]};
+  const current=loadManifest();
+  const snap=m=>m.history.map(e=>({version:e.version,name:e.name,md5:e.md5_statements}));
+  // State right before the approved TEST apply (2026-12-12): A5 is the only pending file and is allowed.
+  const before={...current,history:current.history.filter(e=>e.version<V)};
+  assert.equal(before.history.length,17);
+  const r=evaluate({manifest:before,projectRef:before.project_ref,snapshot:snap(before),pending:[migPath],privileges,strict:true});
+  assert.equal(r.status,'allowed');assert.deepEqual(r.pending.map(p=>p.version),[V]);
+  // After the apply: the live record is the committed file byte for byte (LF), and the guard refuses a re-run.
+  const rec=current.history.find(e=>e.version===V);
+  assert.deepEqual([rec.name,rec.statements,rec.repo_migration],['t154_a5_marketplace_payout',1,FILE]);
+  const st=JSON.parse(read(`supabase/hosted-test/${rec.file}`));
+  assert.deepEqual(st,[read(FILE).replace(/\r\n/g,'\n')]);
+  assert.equal(crypto.createHash('md5').update(st.join('\n;\n')).digest('hex'),rec.md5_statements);
+  assert.equal(rec.md5_statements,'1d41f69bdebc75e04b815be587b42dd2');
+  assert.equal(crypto.createHash('sha256').update(st[0]).digest('hex'),'00ecbded49dd91c43fd2bd736e3dbb47fa16eb203892cf0f5d920bf13c4cf57e');
+  assert.throws(()=>evaluate({manifest:current,projectRef:current.project_ref,snapshot:snap(current),pending:[migPath],privileges,strict:true}),
+    e=>e.code==='T151_ALREADY_APPLIED');
+});

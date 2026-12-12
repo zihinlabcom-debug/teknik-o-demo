@@ -150,6 +150,14 @@
    "md5_statements": "684ec252ba13e25c74264f61c404df54",
    "file": "history/20261213100000_t154_a3_submerchant_writers.json",
    "repo_migration": "supabase/migrations/20261213100000_t154_a3_submerchant_writers.sql"
+  },
+  {
+   "version": "20261214100000",
+   "name": "t154_a5_marketplace_payout",
+   "statements": 1,
+   "md5_statements": "1d41f69bdebc75e04b815be587b42dd2",
+   "file": "history/20261214100000_t154_a5_marketplace_payout.json",
+   "repo_migration": "supabase/migrations/20261214100000_t154_a5_marketplace_payout.sql"
   }
  ]
 }
