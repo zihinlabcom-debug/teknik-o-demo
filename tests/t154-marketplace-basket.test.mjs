@@ -68,14 +68,30 @@ async function rejectsWith(promise,code,status){
 }
 
 // ---- 1. Standard mode stays byte-identical ---------------------------------------------------------------------
-test('A4-1 ortam bayrağı kapalıyken aynı standart nesne döner ve hiçbir okuma yapılmaz',async()=>{
-  const f=ports();const item=base();
-  for(const enabled of [false,undefined,'true',1]){
+test('A4-1 ortam bayrağı kapalı ve merchant_model=standard iken aynı standart nesne döner; yalnızca kip okunur',async()=>{
+  const f=ports({merchantModel:'standard'});const item=base();
+  const flags=[false,undefined,'true',1];
+  for(const enabled of flags){
     const r=await resolveStage12BasketItem({marketplaceEnabled:enabled,purpose:'initial',environment:'sandbox',
       base:item,serviceRequestId:REQ,ports:f.ports});
     assert.equal(r.mode,'standard');assert.equal(r.item,item,'aynı nesne (bayt düzeyinde aynı istek)');
   }
-  assert.deepEqual(f.calls,[],'bayrak kapalıyken veritabanı okunmamalı');
+  assert.deepEqual(f.calls,flags.map(()=>'merchantModel*'),'bayrak kapalıyken yalnızca kip okunmalı');
+});
+
+test('A6-G1 ortam bayrağı kapalı ama merchant_model=marketplace ise ödeme sağlayıcıdan önce reddedilir',async()=>{
+  for(const purpose of ['initial','additional']){
+    for(const enabled of [false,undefined,'true']){
+      const f=ports();
+      await rejectsWith(resolveStage12BasketItem({marketplaceEnabled:enabled,purpose,environment:'sandbox',
+        base:base(),serviceRequestId:REQ,ports:f.ports}),'marketplace_flag_mismatch',503);
+      assert.deepEqual(f.calls,['merchantModel'],'alt üye veya teknisyen okunmamalı');
+    }
+  }
+  for(const value of [null,'','hybrid']){
+    await rejectsWith(resolveStage12BasketItem({marketplaceEnabled:false,purpose:'initial',environment:'sandbox',
+      base:base(),serviceRequestId:REQ,ports:ports({merchantModel:value}).ports}),'marketplace_mode_unreadable',503);
+  }
 });
 
 test('A4-2 bayrak açık ama merchant_model=standard ise standart sepet döner; yalnızca kip okunur',async()=>{
@@ -104,7 +120,8 @@ test('A4-4 standart istek gövdesi A3 sürümüyle bayt düzeyinde aynıdır (sa
   // Old (pre-A4) literal from iyzico-stage12-actions.ts at a3857585.
   const legacyItem={id:REQ,price:'1500.00',name:'HizmetPey test hizmeti',category1:'Hizmet',itemType:'VIRTUAL'};
   const r=await resolveStage12BasketItem({marketplaceEnabled:false,purpose:'initial',environment:'sandbox',
-    base:{id:REQ,price:'1500.00',name:'HizmetPey test hizmeti',category1:'Hizmet',itemType:'VIRTUAL'},serviceRequestId:REQ,ports:ports().ports});
+    base:{id:REQ,price:'1500.00',name:'HizmetPey test hizmeti',category1:'Hizmet',itemType:'VIRTUAL'},serviceRequestId:REQ,
+    ports:ports({merchantModel:'standard'}).ports});
   await client.authorize({...input,basketItems:[legacyItem]});
   await client.authorize({...input,basketItems:[r.item]});
   assert.equal(captured[0],captured[1]);
@@ -303,11 +320,16 @@ function loadFactory(env,repositoryPorts){
 const scope=(over={})=>({intentId:INTENT,purpose:'initial',serviceRequestId:REQ,customerId:'c',quoteId:'q',amount:'1500.00',
   currency:'TRY',basketId:REQ,intentStatus:'created',...over});
 
-test('A4-16 fabrika: bayrak kapalıyken aynı kalem döner ve depo hiç kurulmaz',async()=>{
+test('A4-16 fabrika: bayrak kapalı ve kip standard iken aynı kalem döner; kip marketplace ise ödeme reddedilir',async()=>{
   for(const env of [{},{IYZICO_MARKETPLACE_ENABLED:''},{IYZICO_MARKETPLACE_ENABLED:'false'}]){
-    const f=loadFactory(env,ports().ports);const item=base();
-    assert.equal(await f.resolveItem(INTENT,scope(),item),item);
-    assert.equal(f.constructed(),0);
+    const standard=loadFactory(env,ports({merchantModel:'standard'}).ports);const item=base();
+    assert.equal(await standard.resolveItem(INTENT,scope(),item),item);
+    const market=loadFactory(env,ports().ports);
+    for(const purpose of ['initial','additional'])
+      await assert.rejects(market.resolveItem(INTENT,scope({purpose}),base()),
+        e=>e instanceof FakeFinanceInputError&&e.code==='marketplace_flag_mismatch'&&e.statusCode===503);
+    const down=loadFactory(env,ports({merchantModel:()=>{throw new Error('db down');}}).ports);
+    await assert.rejects(down.resolveItem(INTENT,scope(),base()),e=>e.code==='marketplace_basket_unavailable');
   }
   const bad=loadFactory({IYZICO_MARKETPLACE_ENABLED:'yes'},ports().ports);
   await assert.rejects(bad.resolveItem(INTENT,scope(),base()),e=>e.code==='marketplace_flag_invalid'&&e.statusCode===503);
@@ -339,7 +361,10 @@ test('A4-18 kaynak korumaları: anahtar istemciye dönmez, günlük yok, standar
   assert.match(action,/resolveIyzicoStage12BasketItem\(intentId,scope,\{id:request\.id,price:scope\.amount,/);
   // The action returns only the server outcome; the basket item is never part of the response.
   assert.doesNotMatch(action,/return[^;]*basketItem/);
-  assert.match(read(`${ROOT}iyzico-stage12-factory.ts`),/if\(!marketplaceEnabled\)return base;/);
+  // A6: the flag-off shortcut is gone; the action resolves the basket before any provider call.
+  assert.doesNotMatch(read(`${ROOT}iyzico-stage12-factory.ts`),/if\(!marketplaceEnabled\)return base;/);
+  assert.ok(action.indexOf('resolveIyzicoStage12BasketItem(')<action.indexOf('server.authorize('),'sepet sağlayıcıdan önce');
+  assert.ok(action.indexOf('resolveIyzicoStage12BasketItem(')<action.indexOf('server.directCharge('),'sepet sağlayıcıdan önce');
   // Platform readiness on the database side stays the A3 rule (active + key + last_verified_at).
   assert.match(read('supabase/migrations/20261213100000_t154_a3_submerchant_writers.sql'),/t154_platform_submerchant_ready/);
 });

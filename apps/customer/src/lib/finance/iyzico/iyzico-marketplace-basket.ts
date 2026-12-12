@@ -3,8 +3,9 @@
 // and never returns a sub-merchant key to a browser; the item it builds goes only into the server-side provider call.
 //
 // Mode: marketplace only when BOTH switches are on — the environment flag (IYZICO_MARKETPLACE_ENABLED, A2) and the
-// database flag (finance_runtime_config.merchant_model='marketplace', A1). Either one off → the standard item is
-// returned unchanged (same object, byte-identical request). Turning the database flag back to 'standard' is the rollback.
+// database flag (finance_runtime_config.merchant_model='marketplace', A1). Database flag 'standard' → the standard item
+// is returned unchanged (same object, byte-identical request). Environment flag off while the database says
+// 'marketplace' → the payment is refused (A6). Turning the database flag back to 'standard' is the rollback.
 //
 // Basket rules (binding T154 decisions, 2026-12-12):
 // - PRE_AUTH (initial intent): the platform sub-merchant, subMerchantPrice 0.00. The technician is not known yet and a
@@ -85,8 +86,14 @@ export async function resolveStage12BasketItem(args:Readonly<{
   serviceRequestId:string;ports:Stage12MarketplaceBasketPorts;
 }>):Promise<Stage12BasketResolution>{
   const {base,ports}=args;
-  // Environment flag off: no new read at all, the standard request is unchanged.
-  if(args.marketplaceEnabled!==true)return Object.freeze({mode:'standard',item:base});
+  // Environment flag off: only the database mode is read. 'standard' keeps the standard request unchanged (same object).
+  // T154 A6 rollback guard: 'marketplace' refuses the payment before any provider call, because a standard-basket
+  // payment recorded under the marketplace model can never be registered for payout and would hold the model-change
+  // lock (payout_not_registered) for good.
+  if(args.marketplaceEnabled!==true){
+    if(parseMerchantModel(await ports.merchantModel())==='marketplace')unavailable('marketplace_flag_mismatch');
+    return Object.freeze({mode:'standard',item:base});
+  }
   const model=parseMerchantModel(await ports.merchantModel());
   if(model==='standard')return Object.freeze({mode:'standard',item:base});
   if(args.environment!=='sandbox')unavailable('marketplace_environment_not_approved');

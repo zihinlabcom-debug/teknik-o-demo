@@ -22,7 +22,8 @@ export function createIyzicoStage12Server(){
 
 /**
  * T154 A4: basket item for the PRE_AUTH / T143 additional-charge request. With IYZICO_MARKETPLACE_ENABLED off (the
- * default) the given standard item is returned as is and nothing else is read, so the standard request is unchanged.
+ * default) and merchant_model='standard' the given standard item is returned as is, so the standard request is
+ * unchanged; with the flag off and merchant_model='marketplace' the payment is refused (A6 rollback guard).
  * Marketplace values (sub-merchant key and price) come only from server-side rows, never from the browser.
  */
 export async function resolveIyzicoStage12BasketItem(
@@ -31,7 +32,7 @@ export async function resolveIyzicoStage12BasketItem(
   let marketplaceEnabled:boolean;
   try{marketplaceEnabled=parseIyzicoMarketplaceConfig(process.env).enabled;}
   catch{throw new FinanceInputError('marketplace_flag_invalid',503,'Ödeme altyapısı yapılandırması geçersiz.');}
-  if(!marketplaceEnabled)return base;
+  // Flag off still reads merchant_model: a payment is refused while the database is in marketplace mode (A6).
   try{
     const resolved=await resolveStage12BasketItem({marketplaceEnabled,purpose:scope.purpose??'initial',
       environment:'sandbox',base,serviceRequestId:scope.serviceRequestId,
