@@ -123,9 +123,26 @@ begin
   perform pg_temp.expect_error(format('update public.finance_submerchants set user_id=%L where id=%L',t2,sm1),'immutable');
   perform pg_temp.expect_error(format('update public.finance_submerchants set external_id=%L where id=%L','hp-tech-zz',sm1),'immutable');
   perform pg_temp.expect_error(format('delete from public.finance_submerchants where id=%L',sm1),'never deleted');
+  -- Every status update increments the revision (A1 guard). The direct needs_update -> active step is the A1 state as
+  -- applied on Hosted TEST (2026-12-12). Once T154 A3 is present, its status guard refuses that shortcut on purpose:
+  -- a flagged row must be resubmitted and re-verified. Both database states are asserted; neither check is skipped.
   update public.finance_submerchants set status='needs_update' where id=sm2;
-  update public.finance_submerchants set status='active' where id=sm2;
-  perform pg_temp.assert_true((select revision from public.finance_submerchants where id=sm2)=3,'S5 revision increments');
+  perform pg_temp.assert_true((select revision from public.finance_submerchants where id=sm2)=2,'S5 revision increments');
+  if to_regprocedure('public.t154_guard_submerchant_status()') is null then
+    -- A1 only (historical)
+    update public.finance_submerchants set status='active' where id=sm2;
+    perform pg_temp.assert_true((select revision from public.finance_submerchants where id=sm2)=3,'S5 revision increments (A1 only)');
+  else
+    -- A1 + A3: shortcut refused, row unchanged; the valid path still increments the revision on each step
+    perform pg_temp.expect_error(format($q$update public.finance_submerchants set status='active' where id=%L$q$,sm2),
+      'transition needs_update -> active refused');
+    perform pg_temp.assert_true((select status||'/'||revision from public.finance_submerchants where id=sm2)='needs_update/2',
+      'S5 refused shortcut leaves the row unchanged (A1+A3)');
+    update public.finance_submerchants set status='submitted' where id=sm2;
+    update public.finance_submerchants set status='active',last_verified_at=clock_timestamp() where id=sm2;
+    perform pg_temp.assert_true((select status||'/'||revision from public.finance_submerchants where id=sm2)='active/4',
+      'S5 resubmission + re-verification increments the revision (A1+A3)');
+  end if;
 
   -- T-S6 payment items ----------------------------------------------------------------------------------------
   perform pg_temp.expect_error(format($q$insert into public.finance_payment_items(intent_id,service_request_id,environment,payment_id,
@@ -233,5 +250,6 @@ begin
     and not coalesce(p.proconfig,'{}')::text[] @> array['search_path=""']),'S8 search_path pinned');
 end $$;
 
-select 'T154_A1_INTEGRATION|PASS';
+select 'T154_A1_INTEGRATION|PASS|'||case when to_regprocedure('public.t154_guard_submerchant_status()') is null
+  then 'A1_ONLY' else 'A1_PLUS_A3' end;
 rollback;

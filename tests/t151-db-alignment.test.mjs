@@ -44,10 +44,11 @@ test('T137: the three records are recovered as SQL derived verbatim from TEST hi
 // The T152 security migration was applied to TEST with approval on 2026-12-11, so it now counts as applied:
 // the 104 files that existed at T151 stay accounted exactly as before (10 applied + 94 legacy), plus 1 applied T152 file.
 // T154 A1: the marketplace foundation migration was applied to TEST with approval on 2026-12-12, so it now counts as applied.
-const PENDING_AFTER_HEAD=[];
+// T154 A3: the sub-merchant writer migration is written and rehearsed on a local replica only; it is pending on TEST.
+const PENDING_AFTER_HEAD=['20261213100000_t154_a3_submerchant_writers.sql'];
 const APPLIED_AFTER_T151=['20261211160000_t152_revoke_app_role_table_maintenance_privileges.sql',
   '20261212100000_t154_a1_marketplace_foundation.sql'];
-test('migration accounting: all 106 repo files are either applied on TEST (10 + 1 T152 + 1 T154 A1) or legacy (94), none unaccounted', ()=>{
+test('migration accounting: all 107 repo files are either applied on TEST (10 + 1 T152 + 1 T154 A1), pending (1 T154 A3) or legacy (94), none unaccounted', ()=>{
   assert.equal(migrations.length,104+APPLIED_AFTER_T151.length+PENDING_AFTER_HEAD.length);
   for(const f of PENDING_AFTER_HEAD){
     assert.ok(migrations.includes(f),f);
