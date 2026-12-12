@@ -47,8 +47,9 @@ insert into public.finance_payment_intents(id,service_request_id,quote_id,custom
   status,currency,amount,authorized_amount,creation_idempotency_key) values
  ('15430000-0000-4000-8000-000000000201','15430000-0000-4000-8000-000000000101',gen_random_uuid(),
   '15430000-0000-4000-8000-000000000001','iyzico','sandbox','initial','authorized','TRY',100.00,100.00,'t154-a3-fixture-iyzico');
-insert into public.service_jobs(id,service_request_id,technician_id,status) values
- ('15430000-0000-4000-8000-000000000301','15430000-0000-4000-8000-000000000101','15430000-0000-4000-8000-000000000002','completed');
+-- completed_at: with A5 a payout needs the verified completion time (24 h hold); harmless before A5
+insert into public.service_jobs(id,service_request_id,technician_id,status,completed_at) values
+ ('15430000-0000-4000-8000-000000000301','15430000-0000-4000-8000-000000000101','15430000-0000-4000-8000-000000000002','completed',clock_timestamp());
 insert into public.t100_finalizations(id,service_request_id,job_id,source,action,amount,intent_id,state,verified_at) values
  ('15430000-0000-4000-8000-000000000401','15430000-0000-4000-8000-000000000101','15430000-0000-4000-8000-000000000301',
   'customer_yes','distribute',100.00,'15430000-0000-4000-8000-000000000201','verified',clock_timestamp());

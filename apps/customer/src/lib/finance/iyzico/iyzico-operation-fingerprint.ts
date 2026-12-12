@@ -37,7 +37,21 @@ type SafeFingerprintPayload=Readonly<{
   paymentTransactionId:string;
   paymentConversationId:string;
   reason:string;authorizationAmount?:string;
+  // T154 A5: present only for marketplace basket items, so standard fingerprints stay byte-identical.
+  itemSubMerchantKeyHashes?:readonly string[];
+  itemSubMerchantPrices?:readonly string[];
 }>;
+
+function sha256Hex(value:string):string{return createHash('sha256').update(value,'utf8').digest('hex');}
+type MaybeMarketplaceItem=Readonly<{subMerchantKey?:unknown;subMerchantPrice?:unknown}>;
+function marketplaceItemFields(input:IyzicoAuthorizeInput|undefined){
+  const items=(input?.basketItems??[]) as readonly MaybeMarketplaceItem[];
+  if(!items.some(item=>item.subMerchantKey!==undefined||item.subMerchantPrice!==undefined))return {};
+  return {
+    itemSubMerchantKeyHashes:items.map(item=>typeof item.subMerchantKey==='string'?sha256Hex(item.subMerchantKey):''),
+    itemSubMerchantPrices:items.map(item=>typeof item.subMerchantPrice==='string'?item.subMerchantPrice:''),
+  };
+}
 
 function safePayload(operation:FinanceProviderOperation,input:IyzicoManagedInput):SafeFingerprintPayload{
   const authorize=operation==='authorize'||operation==='direct_charge'?input as IyzicoAuthorizeInput:undefined;
@@ -57,6 +71,7 @@ function safePayload(operation:FinanceProviderOperation,input:IyzicoManagedInput
     paymentTransactionId:refund?.paymentTransactionId??'',
     paymentConversationId:retrieve?.paymentConversationId??'',
     reason:cancel?.reason??refund?.reason??'',
+    ...marketplaceItemFields(authorize),
   };
 }
 
@@ -103,8 +118,11 @@ export function fingerprintIyzicoMarketplaceOperation(
     conversationId:input.conversationId,
     paymentTransactionId:update?.paymentTransactionId??approve?.paymentTransactionId??'',
     // Only a hash of the key enters the fingerprint; a different target still yields a different fingerprint.
-    subMerchantKeyHash:update?createHash('sha256').update(update.subMerchantKey,'utf8').digest('hex'):'',
+    subMerchantKeyHash:update?sha256Hex(update.subMerchantKey):
+      approve?.evidence?.subMerchantKey?sha256Hex(approve.evidence.subMerchantKey):'',
     subMerchantPrice:update?.subMerchantPrice??'',
+    // T154 A5: the approved payout amount (from the signed pre-approval evidence) is part of the approve fingerprint.
+    payoutMinor:approve?.evidence?.subMerchantPayoutMinor!==undefined?String(approve.evidence.subMerchantPayoutMinor):'',
     subMerchantExternalId:create?.subMerchantExternalId??detail?.subMerchantExternalId??'',
     subMerchantType:create?.subMerchantType??'',
     paymentId:retrieve?.paymentId??'',basketId:retrieve?.basketId??'',

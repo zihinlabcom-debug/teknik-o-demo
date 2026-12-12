@@ -49,9 +49,10 @@ insert into public.finance_payment_intents(id,service_request_id,quote_id,custom
   '15400000-0000-4000-8000-000000000001','iyzico','sandbox','initial','authorized','TRY',100.00,100.00,'t154-a1-fixture-iyzico'),
  ('15400000-0000-4000-8000-000000000202','15400000-0000-4000-8000-000000000102',gen_random_uuid(),
   '15400000-0000-4000-8000-000000000001','fake','sandbox','initial','authorized','TRY',100.00,100.00,'t154-a1-fixture-fake');
-insert into public.service_jobs(id,service_request_id,technician_id,status) values
- ('15400000-0000-4000-8000-000000000301','15400000-0000-4000-8000-000000000101','15400000-0000-4000-8000-000000000002','completed'),
- ('15400000-0000-4000-8000-000000000302','15400000-0000-4000-8000-000000000101','15400000-0000-4000-8000-000000000003','cancelled');
+-- completed_at: with A5 a payout needs the verified completion time (24 h hold); harmless before A5
+insert into public.service_jobs(id,service_request_id,technician_id,status,completed_at) values
+ ('15400000-0000-4000-8000-000000000301','15400000-0000-4000-8000-000000000101','15400000-0000-4000-8000-000000000002','completed',clock_timestamp()),
+ ('15400000-0000-4000-8000-000000000302','15400000-0000-4000-8000-000000000101','15400000-0000-4000-8000-000000000003','cancelled',null);
 insert into public.t100_finalizations(id,service_request_id,job_id,source,action,amount,intent_id,state,verified_at) values
  ('15400000-0000-4000-8000-000000000401','15400000-0000-4000-8000-000000000101','15400000-0000-4000-8000-000000000301',
   'customer_yes','distribute',100.00,'15400000-0000-4000-8000-000000000201','verified',clock_timestamp());
@@ -70,9 +71,10 @@ begin
   -- T-S2 runtime flag ----------------------------------------------------------------------------------------
   perform pg_temp.assert_true((select merchant_model from public.finance_runtime_config where id=1)='standard','S2 default standard');
   perform pg_temp.expect_error($q$update public.finance_runtime_config set merchant_model='marketplace',provider='fake' where id=1$q$,
-    'finance_runtime_marketplace_provider_check');
+    -- with A5 the merchant-model lock (BEFORE trigger) may refuse first: both refusals keep the row unchanged
+    'finance_runtime_marketplace_provider_check|merchant model change refused');
   perform pg_temp.expect_error($q$update public.finance_runtime_config set merchant_model='other' where id=1$q$,
-    'finance_runtime_config_merchant_model_check');
+    'finance_runtime_config_merchant_model_check|merchant model change refused');
 
   -- T-S3 central split == T100 formula, exact, total preserved --------------------------------------------------
   for n in 1..100000 loop
@@ -150,7 +152,7 @@ begin
     values(%L,%L,'sandbox','p1','ptx1',10000,%L,0)$q$,i1,r1,sm1),'scope mismatch');
   perform pg_temp.expect_error(format($q$insert into public.finance_payment_items(intent_id,service_request_id,environment,payment_id,
     payment_transaction_id,item_price_minor,initial_submerchant_id,initial_submerchant_price_minor)
-    values(%L,%L,'sandbox','p1','ptx1',10000,%L,7000)$q$,i1,r1,plat),'initial_submerchant_price_minor_check');
+    values(%L,%L,'sandbox','p1','ptx1',10000,%L,7000)$q$,i1,r1,plat),'initial_submerchant_price_minor_check|finance_payment_items_initial_price_check');
   perform pg_temp.expect_error(format($q$insert into public.finance_payment_items(intent_id,service_request_id,environment,payment_id,
     payment_transaction_id,item_price_minor,initial_submerchant_id,initial_submerchant_price_minor)
     values(%L,%L,'live','p1','ptx1',10000,%L,0)$q$,i1,r1,plat_live),'scope mismatch');
