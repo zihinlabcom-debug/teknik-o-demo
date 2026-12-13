@@ -43,8 +43,11 @@ export async function runT154MarketplacePayoutTick(
   let failed=false;
   try{
     const config=loadIyzicoSandboxConfig();
-    const adapter=new IyzicoMarketplaceAdapter(config,parseIyzicoMarketplaceConfig(env),
-      new IyzicoMarketplaceClient(new IyzicoHttpTransport(config)));
+    // T154 S1: the transport gets the same marketplace flag as the adapter; without it the transport stays
+    // marketplace-disabled and refuses PUT /payment/item and POST /payment/iyzipos/item/approve (sandbox_endpoint_denied).
+    const marketplace=parseIyzicoMarketplaceConfig(env);
+    const adapter=new IyzicoMarketplaceAdapter(config,marketplace,
+      new IyzicoMarketplaceClient(new IyzicoHttpTransport(config,fetch,undefined,marketplace)));
     const service=new PayoutService(new SupabasePayoutStore(db),adapter,verifyMarketplaceItem);
     const callBudget:PayoutBudget=budget.provider;
     const registered=await service.registerCandidates(Math.min(Math.max(limits.register??10,1),50),callBudget);
