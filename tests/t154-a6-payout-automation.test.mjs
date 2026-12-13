@@ -158,7 +158,7 @@ test('A6-10 B10: çalışma özeti yalnızca sayı içerir',()=>{
   const c=summarizePayoutTick([{intentId:INTENT,state:'registered'},{intentId:INTENT,state:'unverified',code:'x'},{intentId:INTENT,state:'error'}],
     [{assignmentId:ASG,state:'approved',steps:2},{assignmentId:ASG,state:'verified',steps:1,stoppedByBudget:true},{assignmentId:ASG,state:'blocked',steps:1}]);
   assert.deepEqual(c,{registered:1,registrationUnverified:1,registrationFailed:1,leases:3,approved:1,verified:1,blocked:1,failed:0,
-    released:0,budgetStops:1,steps:4});
+    released:0,budgetStops:1,steps:4,recoveryReleased:0,recoveryPlanned:0,recoveryFailed:0,recoveryHeld:0}); // T154 S1 recovery counts
   assert.ok(Object.entries(c).every(([k,v])=>/^[A-Za-z]{1,40}$/.test(k)&&Number.isSafeInteger(v)&&v>=0),'matches the DB summary check');
 });
 

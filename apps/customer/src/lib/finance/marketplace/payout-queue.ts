@@ -14,7 +14,9 @@ import {parseIyzicoMarketplaceConfig} from '../iyzico/iyzico-config-contract';
 import {IyzicoHttpTransport} from '../iyzico/iyzico-transport';
 import {SupabasePayoutStore,type PayoutRpcClient} from './payout-repository';
 import {PayoutService,type PayoutBudget} from './payout-service';
-import {summarizePayoutTick,payoutTickBudget,type PayoutTickCounts} from './payout-tick-contract';
+import {
+  NO_PAYOUT_RECOVERY,parsePayoutRecovery,summarizePayoutTick,payoutTickBudget,type PayoutTickCounts,
+} from './payout-tick-contract';
 
 export type PayoutTickResult=Readonly<
   {state:'disabled'|'configuration_invalid'|'marketplace_disabled'|'tick_overlap'}|
@@ -50,6 +52,10 @@ export async function runT154MarketplacePayoutTick(
       new IyzicoMarketplaceClient(new IyzicoHttpTransport(config,fetch,undefined,marketplace)));
     const service=new PayoutService(new SupabasePayoutStore(db),adapter,verifyMarketplaceItem);
     const callBudget:PayoutBudget=budget.provider;
+    // T154 S1: database-only recovery first (no provider call): proven-not-applied update exhaustion is released and
+    // released items get their next revision planned, so the lease loop below picks them up in this same tick.
+    const recovered=await db.rpc('t154_payout_recover',{p_limit:Math.min(Math.max(limits.process??10,1),50)});
+    const recovery=recovered.error?NO_PAYOUT_RECOVERY:parsePayoutRecovery(recovered.data);
     const registered=await service.registerCandidates(Math.min(Math.max(limits.register??10,1),50),callBudget);
     const processed=[];
     for(let i=0;i<Math.min(Math.max(limits.process??10,1),50);i++){
@@ -58,7 +64,7 @@ export async function runT154MarketplacePayoutTick(
       processed.push(result);
       if(result.stoppedByBudget)break;
     }
-    Object.assign(counts,summarizePayoutTick(registered,processed));
+    Object.assign(counts,summarizePayoutTick(registered,processed,recovery));
   }catch{failed=true;}
   try{await db.rpc('t154_payout_tick_finish',{p_run_id:runId,p_state:failed?'failed':'succeeded',
     p_code:failed?'tick_failed':(counts.budgetStops>0?'tick_budget_reached':null),p_counts:counts});}

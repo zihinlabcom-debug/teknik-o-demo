@@ -13,7 +13,21 @@ export const PAYOUT_TICK_CALL_RESERVE_MS=10_000;
 export type PayoutTickCounts={
   registered:number;registrationUnverified:number;registrationFailed:number;
   leases:number;approved:number;verified:number;blocked:number;failed:number;released:number;budgetStops:number;steps:number;
+  recoveryReleased:number;recoveryPlanned:number;recoveryFailed:number;recoveryHeld:number;
 };
+
+/** T154 S1: counts of the database recovery step (t154_payout_recover); never identifiers. */
+export type PayoutRecoveryCounts=Readonly<{released:number;planned:number;failed:number;held:number}>;
+export const NO_PAYOUT_RECOVERY:PayoutRecoveryCounts=Object.freeze({released:0,planned:0,failed:0,held:0});
+
+export function parsePayoutRecovery(value:unknown):PayoutRecoveryCounts{
+  const v=value as Record<string,unknown>|null;
+  const n=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0&&x<=1000?x:null;
+  if(!v||typeof v!=='object')throw new Error('payout recovery result invalid');
+  const r={released:n(v.released),planned:n(v.planned),failed:n(v.failed),held:n(v.held)};
+  if(r.released===null||r.planned===null||r.failed===null||r.held===null)throw new Error('payout recovery result invalid');
+  return Object.freeze({released:r.released,planned:r.planned,failed:r.failed,held:r.held});
+}
 
 export function payoutTickBudget(now:()=>number,budgetMs?:number){
   const total=Number.isSafeInteger(budgetMs)&&(budgetMs as number)>0?Math.min(budgetMs as number,PAYOUT_TICK_MAX_BUDGET_MS)
@@ -26,9 +40,11 @@ export function payoutTickBudget(now:()=>number,budgetMs?:number){
   });
 }
 
-export function summarizePayoutTick(registered:readonly PayoutRegisterResult[],processed:readonly PayoutRunResult[]):PayoutTickCounts{
+export function summarizePayoutTick(registered:readonly PayoutRegisterResult[],processed:readonly PayoutRunResult[],
+  recovery:PayoutRecoveryCounts=NO_PAYOUT_RECOVERY):PayoutTickCounts{
   const c:PayoutTickCounts={registered:0,registrationUnverified:0,registrationFailed:0,leases:0,approved:0,
-    verified:0,blocked:0,failed:0,released:0,budgetStops:0,steps:0};
+    verified:0,blocked:0,failed:0,released:0,budgetStops:0,steps:0,
+    recoveryReleased:recovery.released,recoveryPlanned:recovery.planned,recoveryFailed:recovery.failed,recoveryHeld:recovery.held};
   for(const r of registered){
     if(r.state==='registered')c.registered++;
     else if(r.state==='unverified')c.registrationUnverified++;

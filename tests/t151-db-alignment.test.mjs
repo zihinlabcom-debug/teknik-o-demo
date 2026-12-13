@@ -52,12 +52,12 @@ test('T137: the three records are recovered as SQL derived verbatim from TEST hi
 // T154 A5: the payout migration was applied to TEST with approval on 2026-12-12, so it now counts as applied.
 // T154 A6: the payout automation migration was applied to TEST with approval on 2026-12-12, so it now counts as applied.
 // T154 S1: the completion-requires-appointment migration was applied to TEST with approval on 2026-12-13, so it now counts as applied.
-const PENDING_AFTER_HEAD=[];
+const PENDING_AFTER_HEAD=['20261218100000_t154_s1_payout_auto_recovery.sql']; // T154 S1 recovery: prepared, not applied
 const APPLIED_AFTER_T151=['20261211160000_t152_revoke_app_role_table_maintenance_privileges.sql',
   '20261212100000_t154_a1_marketplace_foundation.sql','20261213100000_t154_a3_submerchant_writers.sql',
   '20261214100000_t154_a5_marketplace_payout.sql','20261216100000_t154_a6_payout_automation.sql',
   '20261217100000_t154_t100_completion_requires_appointment.sql'];
-test('migration accounting: all 110 repo files are either applied on TEST (10 + 1 T152 + 1 T154 A1 + 1 T154 A3 + 1 T154 A5 + 1 T154 A6 + 1 T154 S1) or legacy (94), none unaccounted', ()=>{
+test('migration accounting: all 111 repo files are either applied on TEST (10 + 1 T152 + 1 T154 A1 + 1 T154 A3 + 1 T154 A5 + 1 T154 A6 + 1 T154 S1), pending (1 T154 S1 recovery) or legacy (94), none unaccounted', ()=>{
   assert.equal(migrations.length,104+APPLIED_AFTER_T151.length+PENDING_AFTER_HEAD.length);
   for(const f of PENDING_AFTER_HEAD){
     assert.ok(migrations.includes(f),f);
