@@ -350,12 +350,40 @@ export function assertMarketplaceBasketItem(item:IyzicoMarketplaceBasketItem):vo
       tryAmountToMinorUnits(item.subMerchantPrice)>tryAmountToMinorUnits(item.price))marketplaceInvalid();
 }
 
-function minorFromProvider(value:unknown):bigint{
+/**
+ * T154 S1: iyzico /payment/detail writes amounts with up to 8 decimals (e.g. "1322.50000000", "35.70630000").
+ * Splits a provider decimal into whole kuruş and the sub-kuruş remainder; anything not a plain non-negative
+ * decimal throws. Trailing zeros are exact, so they never change the value.
+ */
+function providerDecimal(value:unknown):{minor:bigint;subKurus:boolean}{
   const textValue=typeof value==='number'&&Number.isFinite(value)?String(value):typeof value==='string'?value:'';
-  return tryAmountToMinorUnits(canonicalTryAmount(textValue,true));
+  const match=/^(0|[1-9]\d{0,11})(?:\.(\d{1,12}))?$/.exec(textValue);
+  if(!match)throw new IyzicoError('invalid_amount','validation',false,'Para tutarı geçersiz.');
+  const fraction=match[2]??'';
+  const kurus=fraction.slice(0,2).padEnd(2,'0');
+  return {minor:tryAmountToMinorUnits(canonicalTryAmount(`${match[1]}.${kurus}`,true)),subKurus:/[1-9]/.test(fraction.slice(2))};
+}
+/** An amount that must be exact in kuruş (price, paid price, sub-merchant price and payout). Sub-kuruş throws. */
+function minorFromProvider(value:unknown):bigint{
+  const parsed=providerDecimal(value);
+  if(parsed.subKurus)throw new IyzicoError('invalid_amount','validation',false,'Para tutarı geçersiz.');
+  return parsed.minor;
 }
 function optionalMinor(value:unknown):bigint|undefined{
   return value===undefined||value===null||value===''?undefined:minorFromProvider(value);
+}
+/**
+ * Informational figures (iyzico commission, fee, merchant payout, blockage). They are stored in whole kuruş, so a
+ * sub-kuruş value is left unobserved (undefined) rather than rounded: the A6 ledger then opens
+ * marketplace_fee_unobserved instead of booking a guessed fee. A malformed value still throws.
+ */
+function informationalMinor(value:unknown):bigint|undefined{
+  if(value===undefined||value===null||value==='')return undefined;
+  const parsed=providerDecimal(value);
+  return parsed.subKurus?undefined:parsed.minor;
+}
+function itemAmount<T>(read:()=>T):T{
+  try{return read();}catch{throw new IyzicoError('invalid_item_amount','validation',false,'Kalem tutarı okunamadı.');}
 }
 
 /** Parses itemTransactions of a /payment/detail body. Throws IyzicoError on any malformed row. */
@@ -372,20 +400,29 @@ export function parseIyzicoItemTransactions(response:IyzicoResponse):Marketplace
     if(status!==undefined&&!Number.isSafeInteger(status))
       throw new IyzicoError('invalid_item_transactions','validation',false,'Kalem bilgisi okunamadı.');
     const key=text(item.subMerchantKey);
+    const priceMinor=itemAmount(()=>minorFromProvider(item.price));
+    const paidPriceMinor=itemAmount(()=>minorFromProvider(item.paidPrice));
+    const subMerchantPriceMinor=itemAmount(()=>optionalMinor(item.subMerchantPrice));
+    const subMerchantPayoutMinor=itemAmount(()=>optionalMinor(item.subMerchantPayoutAmount));
+    const merchantPayoutMinor=itemAmount(()=>informationalMinor(item.merchantPayoutAmount));
+    const iyziCommissionMinor=itemAmount(()=>informationalMinor(item.iyziCommissionRateAmount));
+    const iyziFeeMinor=itemAmount(()=>informationalMinor(item.iyziCommissionFee));
+    const blockageMerchantMinor=itemAmount(()=>informationalMinor(item.blockageRateAmountMerchant));
+    const blockageSubMerchantMinor=itemAmount(()=>informationalMinor(item.blockageRateAmountSubMerchant));
     return Object.freeze({
       ...(text(item.itemId)?{itemId:text(item.itemId)}:{}),
       paymentTransactionId:ptx,
       ...(status!==undefined?{transactionStatus:status}:{}),
-      priceMinor:minorFromProvider(item.price),
-      paidPriceMinor:minorFromProvider(item.paidPrice),
+      priceMinor,
+      paidPriceMinor,
       ...(key?{subMerchantKey:key}:{}),
-      ...(optionalMinor(item.subMerchantPrice)!==undefined?{subMerchantPriceMinor:optionalMinor(item.subMerchantPrice)}:{}),
-      ...(optionalMinor(item.subMerchantPayoutAmount)!==undefined?{subMerchantPayoutMinor:optionalMinor(item.subMerchantPayoutAmount)}:{}),
-      ...(optionalMinor(item.merchantPayoutAmount)!==undefined?{merchantPayoutMinor:optionalMinor(item.merchantPayoutAmount)}:{}),
-      ...(optionalMinor(item.iyziCommissionRateAmount)!==undefined?{iyziCommissionMinor:optionalMinor(item.iyziCommissionRateAmount)}:{}),
-      ...(optionalMinor(item.iyziCommissionFee)!==undefined?{iyziFeeMinor:optionalMinor(item.iyziCommissionFee)}:{}),
-      ...(optionalMinor(item.blockageRateAmountMerchant)!==undefined?{blockageMerchantMinor:optionalMinor(item.blockageRateAmountMerchant)}:{}),
-      ...(optionalMinor(item.blockageRateAmountSubMerchant)!==undefined?{blockageSubMerchantMinor:optionalMinor(item.blockageRateAmountSubMerchant)}:{}),
+      ...(subMerchantPriceMinor!==undefined?{subMerchantPriceMinor}:{}),
+      ...(subMerchantPayoutMinor!==undefined?{subMerchantPayoutMinor}:{}),
+      ...(merchantPayoutMinor!==undefined?{merchantPayoutMinor}:{}),
+      ...(iyziCommissionMinor!==undefined?{iyziCommissionMinor}:{}),
+      ...(iyziFeeMinor!==undefined?{iyziFeeMinor}:{}),
+      ...(blockageMerchantMinor!==undefined?{blockageMerchantMinor}:{}),
+      ...(blockageSubMerchantMinor!==undefined?{blockageSubMerchantMinor}:{}),
     });
   });
 }
@@ -616,7 +653,10 @@ export class IyzicoMarketplaceAdapter implements MarketplaceProviderAdapter<
       const phase=text(response.phase);
       if(phase!=='AUTH'&&phase!=='PRE_AUTH'&&phase!=='POST_AUTH')return this.unknownResult(op,input,'invalid_provider_phase');
       let items:MarketplaceItemState[];
-      try{items=parseIyzicoItemTransactions(response);}catch{return this.unknownResult(op,input,'invalid_item_transactions');}
+      try{items=parseIyzicoItemTransactions(response);}catch(error){
+        return this.unknownResult(op,input,error instanceof IyzicoError&&error.code==='invalid_item_amount'?
+          'invalid_item_amount':'invalid_item_transactions');
+      }
       return this.result(op,input,'verified',{signatureVerified:true,paymentId:input.paymentId,providerPhase:phase,
         items:Object.freeze(items)});
     });

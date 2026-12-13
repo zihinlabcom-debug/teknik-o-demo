@@ -253,7 +253,8 @@ test('A2-10 item_retrieve: imzalı detail kalem durumunu ayrıştırır; imza/tu
     basket_reference_mismatch:{tamper:b=>{b.basketId='other';b.signature=computeIyzicoResponseSignature('retrieve',b,config.secretKey);}},
     unresolved_payment_status:{paymentStatus:'INIT_THREEDS'},
     provider_fraud_review:{fraudStatus:0},
-    invalid_item_transactions:{items:[{...item(),price:'abc'}]},
+    invalid_item_amount:{items:[{...item(),price:'abc'}]}, // T154 S1: amount errors carry their own code
+    invalid_item_transactions:{items:[{...item(),paymentTransactionId:''}]},
     invalid_item_transactions_empty:{items:[]},
   };
   for(const [name,opts] of Object.entries(cases)){
