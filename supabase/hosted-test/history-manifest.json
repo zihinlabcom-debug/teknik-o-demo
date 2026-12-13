@@ -166,6 +166,14 @@
    "md5_statements": "c8c25624730c3433c0084f1b4e976042",
    "file": "history/20261216100000_t154_a6_payout_automation.json",
    "repo_migration": "supabase/migrations/20261216100000_t154_a6_payout_automation.sql"
+  },
+  {
+   "version": "20261217100000",
+   "name": "t154_t100_completion_requires_appointment",
+   "statements": 1,
+   "md5_statements": "32b59e1902458654861d3b69c75965e9",
+   "file": "history/20261217100000_t154_t100_completion_requires_appointment.json",
+   "repo_migration": "supabase/migrations/20261217100000_t154_t100_completion_requires_appointment.sql"
   }
  ]
 }
