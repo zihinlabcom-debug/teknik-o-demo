@@ -32,7 +32,7 @@ export default async function ProviderJobDetail({params}:{params:Promise<{id:str
   const requestedDate=d.request?.requested_service_date??null;
   const canCreateAppointment=d.status==='assigned'&&!activeAppointment&&!d.appointment_scheduling_expired;
   const scheduledCompletionReady=requestMode==='scheduled'&&Boolean(activeAppointment)&&d.scheduled_service_date_reached;
-  const canComplete=(d.status==='in_progress'&&(requestMode!=='scheduled'||scheduledCompletionReady))||(d.status==='assigned'&&((requestMode==='immediate'&&!d.appointment_scheduling_expired)||scheduledCompletionReady));
+  const canComplete=Boolean(activeAppointment)&&((d.status==='in_progress'&&(requestMode!=='scheduled'||scheduledCompletionReady))||(d.status==='assigned'&&(requestMode==='immediate'||scheduledCompletionReady)));
   const timeline:TimelineEvent[]=[
     ...(d.assigned_at?[{at:d.assigned_at,label:'İş atandı',detail:'İş usta hesabınıza atandı.'}]:[]),
     ...d.appointments.map(appointment=>({at:appointment.starts_at,label:'Randevu',detail:statusLabel(appointment.status)})),

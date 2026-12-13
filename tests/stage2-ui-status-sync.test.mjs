@@ -39,7 +39,9 @@ test('technician UI blocks stale actions after the one-hour appointment deadline
   assert.match(server,/appointment_scheduling_expired/);
   assert.match(active,/appointment_scheduling_expired\?'Süresi doldu'/);
   assert.match(detail,/const canCreateAppointment=d\.status==='assigned'&&!activeAppointment&&!d\.appointment_scheduling_expired/);
-  assert.match(detail,/requestMode==='immediate'&&!d\.appointment_scheduling_expired/);
+  // T154 S1: completion needs an active appointment for every mode; an expired assigned job never has one.
+  assert.match(detail,/const canComplete=Boolean\(activeAppointment\)&&/);
+  assert.doesNotMatch(detail,/requestMode==='immediate'&&!d\.appointment_scheduling_expired/);
   assert.ok(detail.includes('Bu iş için artık işlem yapılamaz.'));
 });
 
