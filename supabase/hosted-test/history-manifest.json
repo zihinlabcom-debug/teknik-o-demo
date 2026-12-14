@@ -5,7 +5,7 @@
   "dvrjwsbfircyngjggdxx",
   "ygrvtndujbmeatexjdej"
  ],
- "captured_at": "2026-12-12",
+ "captured_at": "2026-12-14",
  "captured_from": "supabase_migrations.schema_migrations (read-only SELECT via Supabase MCP); md5 of array_to_string(statements, E'\n;\n') verified server-side and locally",
  "rule": "This is the exact applied history of Hosted TEST. A deploy may proceed only if the target history equals this list; new versions are appended here in the same change that applies them.",
  "history": [
@@ -182,6 +182,86 @@
    "md5_statements": "6692009c394304e051f8ac3aa7ab2222",
    "file": "history/20261218100000_t154_s1_payout_auto_recovery.json",
    "repo_migration": "supabase/migrations/20261218100000_t154_s1_payout_auto_recovery.sql"
+  },
+  {
+   "version": "20261219100000",
+   "name": "t154_g1_a14_technician_payment_eligibility",
+   "statements": 1,
+   "md5_statements": "2b2bf5690b16337a05ea4fb116753179",
+   "file": "history/20261219100000_t154_g1_a14_technician_payment_eligibility.json",
+   "repo_migration": "supabase/migrations/20261219100000_t154_g1_a14_technician_payment_eligibility.sql"
+  },
+  {
+   "version": "20261219110000",
+   "name": "t154_g1_c06_additional_payment_attempts",
+   "statements": 1,
+   "md5_statements": "a00cae86edd0376c7eedd0601e1ef868",
+   "file": "history/20261219110000_t154_g1_c06_additional_payment_attempts.json",
+   "repo_migration": "supabase/migrations/20261219110000_t154_g1_c06_additional_payment_attempts.sql"
+  },
+  {
+   "version": "20261219120000",
+   "name": "t154_g1_cancel_additional_cost_conflict",
+   "statements": 1,
+   "md5_statements": "f8d62b9c085220eab6732c4f92cb6261",
+   "file": "history/20261219120000_t154_g1_cancel_additional_cost_conflict.json",
+   "repo_migration": "supabase/migrations/20261219120000_t154_g1_cancel_additional_cost_conflict.sql"
+  },
+  {
+   "version": "20261219130000",
+   "name": "t154_g1_review_window_and_extra_cost_closure",
+   "statements": 1,
+   "md5_statements": "41d7b8cc437c559ad60de45f6b47d3ff",
+   "file": "history/20261219130000_t154_g1_review_window_and_extra_cost_closure.json",
+   "repo_migration": "supabase/migrations/20261219130000_t154_g1_review_window_and_extra_cost_closure.sql"
+  },
+  {
+   "version": "20261219140000",
+   "name": "t154_g1_dispute_holds_and_chargebacks",
+   "statements": 1,
+   "md5_statements": "0f67cd6523b7cd40fb90c8088cd1c923",
+   "file": "history/20261219140000_t154_g1_dispute_holds_and_chargebacks.json",
+   "repo_migration": "supabase/migrations/20261219140000_t154_g1_dispute_holds_and_chargebacks.sql"
+  },
+  {
+   "version": "20261219150000",
+   "name": "t154_g1_refund_share_allocation",
+   "statements": 1,
+   "md5_statements": "bb32baef849dd1f37d6a0c380a95f7dd",
+   "file": "history/20261219150000_t154_g1_refund_share_allocation.json",
+   "repo_migration": "supabase/migrations/20261219150000_t154_g1_refund_share_allocation.sql"
+  },
+  {
+   "version": "20261219160000",
+   "name": "t154_g1_daily_reconciliation",
+   "statements": 1,
+   "md5_statements": "89d15a5012221bec410967f4111b35c8",
+   "file": "history/20261219160000_t154_g1_daily_reconciliation.json",
+   "repo_migration": "supabase/migrations/20261219160000_t154_g1_daily_reconciliation.sql"
+  },
+  {
+   "version": "20261219170000",
+   "name": "t154_r2_c06_cancel_lock_after_acceptance",
+   "statements": 1,
+   "md5_statements": "e51f57a958b77f216a6e3ea24d542cb5",
+   "file": "history/20261219170000_t154_r2_c06_cancel_lock_after_acceptance.json",
+   "repo_migration": "supabase/migrations/20261219170000_t154_r2_c06_cancel_lock_after_acceptance.sql"
+  },
+  {
+   "version": "20261219180000",
+   "name": "t154_r2_c01_lower_final_price",
+   "statements": 1,
+   "md5_statements": "307bfc851c828c6f4a386738da121b98",
+   "file": "history/20261219180000_t154_r2_c01_lower_final_price.json",
+   "repo_migration": "supabase/migrations/20261219180000_t154_r2_c01_lower_final_price.sql"
+  },
+  {
+   "version": "20261219190000",
+   "name": "t154_r2_marketplace_adjustments",
+   "statements": 1,
+   "md5_statements": "d3b77146325f45c348ef6711fc861388",
+   "file": "history/20261219190000_t154_r2_marketplace_adjustments.json",
+   "repo_migration": "supabase/migrations/20261219190000_t154_r2_marketplace_adjustments.sql"
   }
  ]
 }
