@@ -9,6 +9,11 @@ export async function t100Rpc(db:T100Db,name:string,args:Record<string,unknown>)
   const m=error.message??'';
   if(/forbidden|owner mismatch/i.test(m))throw new T100Error(403,'forbidden','Bu hizmet işlemi için yetkiniz yok.');
   if(/not found|missing/i.test(m))throw new T100Error(404,'not_found','Hizmet kaydı bulunamadı.');
+  // T154 G1 / H-12: cancellation and an in-flight additional-cost payment never act on the same authorization.
+  if(/T154 additional cost finance in progress/.test(m))throw new T100Error(409,'additional_cost_in_progress','Ek maliyet ödeme işlemi sürüyor. İptal, bu işlem sonuçlandıktan sonra yapılabilir.');
+  // T154 R2 / C06 (locked): after the customer accepts an additional cost, direct customer cancellation is closed for good.
+  if(/T154 additional cost accepted/.test(m))throw new T100Error(409,'additional_cost_accepted','Ek maliyeti kabul ettiğiniz için siparişi doğrudan iptal edemezsiniz. Sorun bildirerek yönetici incelemesi isteyebilirsiniz.');
+  if(/T154 cancellation in progress/.test(m))throw new T100Error(409,'cancellation_in_progress','Hizmet iptal sürecinde olduğu için ek maliyet işlemi yapılamaz.');
   if(/T10[023]|T111|conflict|reserved|not available|verified|authorization|review/i.test(m))
    throw new T100Error(409,'state_changed','İşlem koşulları değişti veya inceleme gerekiyor. Güncel durumu kontrol edin.');
   throw new T100Error(503,'unavailable','Hizmet işlemi şu anda tamamlanamıyor.');

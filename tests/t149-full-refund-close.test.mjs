@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
+import {T154_CONTAINER,useT154Target,assertT154Target} from './t154-finance-target.mjs';
 
 const dir=new URL('../supabase/migrations/',import.meta.url);
 const T149='20261211150000_t149_full_refund_terminal_close.sql';
@@ -40,7 +41,8 @@ test('B6 exception requires a verified refund finalization, full return and no o
 
 // ---------------------------------------------------------------- local database (rolled back)
 const DOCKER=process.env.T145_DOCKER??'D:\\DockerDesktop-T111\\app\\resources\\bin\\docker.exe';
-const CONTAINER='hizmetpey-t145-final-20261210';
+const CONTAINER=useT154Target?T154_CONTAINER:'hizmetpey-t145-final-20261210';
+if(useT154Target)assertT154Target(DOCKER);
 function psql(script){
   return execFileSync(DOCKER,['exec','-i',CONTAINER,'psql','-X','-q','-At','-v','ON_ERROR_STOP=1','-U','supabase_admin','-d','postgres'],
     {input:script,encoding:'utf8',stdio:['pipe','pipe','pipe'],timeout:120000}).replace(/\r/g,'').trim();

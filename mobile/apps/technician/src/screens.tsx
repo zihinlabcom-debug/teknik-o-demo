@@ -2072,7 +2072,12 @@ function AssignedJobDetail({ id }: { id: string }) {
     return () => abort.abort();
   }, [scope, session.readJob]);
   const job = stored?.scope === scope ? stored.value : null;
+  const [lower,setLower]=useState({scope,amount:"",reason:""});
+  const price=lower.scope===scope?lower:{scope,amount:"",reason:""};
   async function command(action: "appointment" | "start" | "complete") {
+    if(action==="complete"&&(price.amount||price.reason)&&(!/^\d{1,10}([.,]\d{1,2})?$/.test(price.amount)||Number(price.amount.replace(",","."))<=0||price.reason.trim().length<10)){
+      setActionMessage("Düşük bedel için tutarı ve en az 10 karakterlik gerekçeyi girin.");return;
+    }
     const abort = controller.current;
     if (
       !job ||
@@ -2100,7 +2105,7 @@ function AssignedJobDetail({ id }: { id: string }) {
       const result = await session.technicianCommand(
         action,
         id,
-        action === "appointment" ? { startsAt } : {},
+        action === "appointment" ? { startsAt } : action==="complete"&&price.amount?{finalAmount:price.amount,reason:price.reason}:{},
         abort.signal,
       );
       if (!result || typeof result !== "object" || !("job" in result))
@@ -2279,6 +2284,10 @@ function AssignedJobDetail({ id }: { id: string }) {
           ) : null}
           {["assigned", "in_progress"].includes(job.status) &&
           !job.completionReport ? (
+            <>
+            <Text>Daha düşük bedel için iki alanı da doldurun. Normal tamamlamada boş bırakın.</Text>
+            <TextInput placeholder="Nihai tutar (TL)" keyboardType="decimal-pad" value={price.amount} onChangeText={amount=>setLower({...price,amount})}/>
+            <TextInput placeholder="Düşük bedel gerekçesi" maxLength={1000} value={price.reason} onChangeText={reason=>setLower({...price,reason})}/>
             <CommandButton
               title="Hizmeti Tamamladım"
               disabled={busy}
@@ -2296,6 +2305,7 @@ function AssignedJobDetail({ id }: { id: string }) {
                 )
               }
             />
+            </>
           ) : null}
         </>
       )}

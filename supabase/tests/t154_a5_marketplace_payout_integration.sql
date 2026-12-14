@@ -64,9 +64,11 @@ do $$ begin
   perform pg_temp.expect_error($q$select public.finance_marketplace_split_for(100,1,'tip')$q$,'purpose invalid');
   perform pg_temp.assert_true(public.t154_submerchant_price_for(4200,10000,6000)=7000,'S0 partial capture inverse scaling');
   perform pg_temp.expect_error($q$select public.t154_submerchant_price_for(7001,10000,7000)$q$,'input invalid');
-  -- complaints are never part of the approval gate
+  -- complaints never decide payout content (target/amount). T154 G1 / D07 (locked): an open complaint or warranty
+  -- claim may only HOLD the payout, via the single 'complaint_review_hold' refusal.
   perform pg_temp.assert_true(pg_get_functiondef('public.t154_payout_approve_gate(uuid,text,bigint,bigint,integer)'::regprocedure)
-    !~* 'complaint','S0 gate never reads complaint tables');
+    !~* 'complaint' or (select count(*) from regexp_matches(pg_get_functiondef('public.t154_payout_approve_gate(uuid,text,bigint,bigint,integer)'::regprocedure),'then return ''complaint_review_hold''','g'))=1,
+    'S0 complaints can at most hold the payout');
 end $$;
 
 -- ---- S1: merchant-model switch lock and history ----------------------------------------------------------------------

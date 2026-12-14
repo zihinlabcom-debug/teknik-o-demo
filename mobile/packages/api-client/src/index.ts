@@ -85,9 +85,9 @@ export function createApi(base:string,token:()=>Promise<string|null>,transport:t
  },async readRequest(id:string,signal?:AbortSignal,valid?:()=>boolean){
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw Error('invalid_request_id');
   return send('requests/'+id,'GET',undefined,signal,valid);
- },async technicianCommand(command:'accept'|'appointment'|'start'|'complete',id:string,body:{startsAt?:string}={},signal?:AbortSignal,valid?:()=>boolean){
+ },async technicianCommand(command:'accept'|'appointment'|'start'|'complete',id:string,body:{startsAt?:string;finalAmount?:string;reason?:string}={},signal?:AbortSignal,valid?:()=>boolean){
   if(!['accept','appointment','start','complete'].includes(command)||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw Error('invalid_command');
-  return send(command==='accept'?'offers/'+id+'/accept':'jobs/'+id+'/'+command,'POST',command==='appointment'?{startsAt:body.startsAt}:{},signal,valid);
+  return send(command==='accept'?'offers/'+id+'/accept':'jobs/'+id+'/'+command,'POST',command==='appointment'?{startsAt:body.startsAt}:command==='complete'&&body.finalAmount!==undefined?{finalAmount:body.finalAmount,reason:body.reason}:{},signal,valid);
  },async setAvailability(available:boolean,signal?:AbortSignal,valid?:()=>boolean){
   if(typeof available!=='boolean')throw Error('invalid_availability');
   return send('availability','PUT',{available},signal,valid);

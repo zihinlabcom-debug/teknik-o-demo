@@ -5,8 +5,8 @@ export function fixture(amount=5000,category='painting',provider='fake',serviceT
  const snapshot=JSON.stringify({schemaVersion:'1',category:snapshotCategory,...(serviceType?{serviceType}: {})});
  const [c,t,a,admin]=Array.from({length:4},()=>randomUUID());
  sql(`insert into auth.users(id) values ('${c}'),('${t}'),('${admin}');
- insert into public.users(id,name,role,is_active,is_test) values ('${c}','T100 customer','customer',true,true),('${t}','T100 technician','technician',true,true),('${admin}','T100 admin','admin',true,true);
- insert into public.customer_profiles(user_id) values ('${c}');
+ insert into public.users(id,name,role,is_active,is_test) values ('${c}','T100 customer','customer',true,true),('${t}','T100 technician','technician',true,true),('${admin}','T100 admin','admin',true,true) on conflict(id) do update set name=excluded.name,role=excluded.role,is_active=true,is_test=true; -- T154 G1: current schema creates public.users from auth.users
+ insert into public.customer_profiles(user_id) values ('${c}') on conflict(user_id) do nothing;
  insert into public.technician_profiles(user_id,approval_status,is_available) values ('${t}','approved',true) on conflict(user_id) do update set approval_status='approved',is_available=true;
  insert into public.customer_addresses(id,customer_id,label,address_line,city_id,district_id,is_default,profile_slot) select '${a}','${c}','Adres 1','T100 isolated',c.id,d.id,true,1 from public.cities c join public.districts d on d.city_id=c.id order by c.id,d.id limit 1;
  insert into public.technician_service_categories(technician_id,category_id,approval_status) select '${t}',id,'approved' from public.service_categories where code='${category}';
@@ -26,4 +26,21 @@ export function fixture(amount=5000,category='painting',provider='fake',serviceT
  const dispatch=sql(`select id from public.service_dispatches where service_request_id='${created.id}' and status='broadcasting' limit 1`);
  const job=sql(`select public.accept_service_dispatch('${dispatch}','${t}','t100-accept-${randomUUID()}')`);
  return {c,t,a,admin,job,request:created.id,intent:created.paymentIntentId,quote:created.quoteId};
+}
+// T154 G1: since 20261217100000 (locked decision A15) every completion report needs an active appointment. Legacy
+// suites that report a completion first get the same row an appointment-first technician produces; an existing
+// scheduled/confirmed appointment is kept. Cancellation/no-appointment scenarios never call this helper.
+export const ensureAppointment=f=>`insert into public.service_appointments(job_id,starts_at,status) select '${f.job}',now()+interval '30 minutes','scheduled' where not exists(select 1 from public.service_appointments where job_id='${f.job}' and status in ('scheduled','confirmed'));`;
+// T154 G1: T111 (20261031102054) disabled the 3-argument public.t100_admin_finance_decision on purpose; an admin
+// decision now needs the current complaint, report version, a written reason and complaint evidence. Legacy suites
+// keep their assertions and reach the same private decision through the T111 entry point.
+export function adminDecisionSql(f,choice,actor=f.admin){
+ const complaint=`(select id from public.service_complaints where service_request_id='${f.request}' order by created_at desc limit 1)`;
+ const evidence=`md5('t100-legacy-evidence:'||'${f.job}')::uuid`;
+ return `reset role;insert into public.service_case_evidence(id,complaint_id,uploader_user_id,evidence_kind,storage_path,original_file_name,mime_type,byte_size)`
+  +` select ${evidence},${complaint},'${f.c}','document','stage10/${f.c}/t100-legacy-'||${evidence}::text||'.pdf','local-proof.pdf','application/pdf',100`
+  +` where ${complaint} is not null on conflict(id) do nothing;`
+  +`set role service_role;select public.t111_admin_finance_decision('${f.job}','${actor}','${choice}',${complaint},`
+  +`(select report_version from public.t100_completion_reports where job_id='${f.job}'),'Legacy T100 suite admin decision on evidence',`
+  +`array[${evidence}]::uuid[],'t100-legacy-${choice}-${f.job.slice(0,8)}')`;
 }

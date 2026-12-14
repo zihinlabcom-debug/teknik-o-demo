@@ -66,7 +66,7 @@ type Context = {
     cancelPhoneContact:()=>void;
     contactRevision:number;
     readOffer:(id:string,signal?:AbortSignal)=>Promise<unknown>;
-    technicianCommand:(command:'accept'|'appointment'|'start'|'complete',id:string,body?:{startsAt?:string},signal?:AbortSignal)=>Promise<unknown>;
+    technicianCommand:(command:'accept'|'appointment'|'start'|'complete',id:string,body?:{startsAt?:string;finalAmount?:string;reason?:string},signal?:AbortSignal)=>Promise<unknown>;
     readJob: (id:string,signal?:AbortSignal) => Promise<unknown>;
     setNotificationRead:(id:string,read:boolean,signal?:AbortSignal)=>Promise<unknown>;
     rating:(id:string,body?:unknown,signal?:AbortSignal)=>Promise<unknown>;

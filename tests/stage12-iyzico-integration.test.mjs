@@ -141,7 +141,10 @@ test('unknown authorization never updates core or starts distribution',async()=>
   const result=await fixture.server.authorize(scope.intentId,scope.customerId,authorizePayload);
   assert.equal(result.coreApplied,false);assert.equal(result.distributionStarted,false);
   assert.equal(result.reconciliationRequired,true);
-  assert.deepEqual(fixture.calls,['scope','issue:iyzico_authorize_unknown']);
+  // T154 G1 / A02 (locked decision): an undetermined answer gets one automatic read-only status lookup
+  // (scope is re-read for it). Still no core update, no distribution, exactly one issue, one PRE_AUTH.
+  assert.deepEqual(fixture.calls,['scope','scope','scope','issue:iyzico_authorize_unknown']);
+  assert.equal(fixture.adapterCalls(),2,'one authorize + one read-only retrieve, never a second authorize');
 });
 
 test('disabled integration fails before intent lookup or provider call',async()=>{

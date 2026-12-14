@@ -268,6 +268,7 @@ export function ConnectedRequestActions({ id }: { id: string }) {
           {state.completion && !state.completion.voided ? (
             <Card>
               <Heading>Hizmet Tamamlanma Bildirimi</Heading>
+              {state.completion.finalAmount?<Body>Nihai hizmet bedeli {state.completion.finalAmount} TL. Ayrı fiyat onayı gerekmez.</Body>:null}
               <Body>
                 Yanıt:{" "}
                 {state.completion.response === "pending"

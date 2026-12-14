@@ -4,7 +4,7 @@ export type T100State={
  funding?:T103Funding|null;
  operationalHold?:boolean;
  requestId:string;jobId:string|null;jobStatus:string|null;serverNow:string;
- policy:null|{action:'closed'|'cancel'|'review';version:string;feeMinor:number;points:number;amountMinor:number;startsAt:string|null};
+ policy:null|{action:'closed'|'cancel'|'review';version:string;feeMinor:number;points:number;amountMinor:number;startsAt:string|null;cancelLock?:'additional_cost_accepted'};
  completion:null|{version:string;response:'pending'|'yes'|'no';resolution:string|null;deadline:string;voided_at:string|null;complaint_id:string|null};
  review:null|{status:string;complaintId:string|null};
  finalization:null|{id:string;action:string;state:string;amount:number;source:string};

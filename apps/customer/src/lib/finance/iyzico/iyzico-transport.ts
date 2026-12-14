@@ -6,6 +6,8 @@ import {createIyzicoAuthorization,createIyzicoRandomKey} from './iyzico-signatur
 export const IYZICO_ENDPOINTS=Object.freeze({
   authorize:'/payment/preauth',directCharge:'/payment/auth',capture:'/payment/postauth',cancel:'/payment/cancel',
   refund:'/payment/refund',retrieve:'/payment/detail',
+  // T154 G1 / A13: read-only card type lookup (no money movement).
+  binCheck:'/payment/bin/check',
 });
 const allowedPaths:ReadonlySet<string>=new Set(Object.values(IYZICO_ENDPOINTS));
 

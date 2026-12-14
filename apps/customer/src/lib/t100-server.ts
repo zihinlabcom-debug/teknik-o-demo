@@ -15,6 +15,7 @@ export async function customerT100Action(id:string,input:Record<string,unknown>)
  }else if(input.action==='cancel'){
 
   if(typeof input.version!=='string'||typeof input.reason!=='string')throw new T100Error(400,'invalid_input','İptal onayı ve gerekçe gerekli.');
+  if(state.policy?.cancelLock==='additional_cost_accepted')throw new T100Error(409,'additional_cost_accepted','Ek maliyeti kabul ettiğiniz için siparişi doğrudan iptal edemezsiniz. Sorun bildirerek yönetici incelemesi isteyebilirsiniz.');
   await t100Rpc(rpc,'t100_customer_cancel',{p_request_id:id,p_customer_id:account.id,p_version:input.version,p_reason:input.reason});
   await processRequestFinalization(db,id);
  }else if(input.action==='review'){

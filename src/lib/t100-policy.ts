@@ -40,10 +40,12 @@ export function cancellationPolicy(scope:Scope,actor:{id:string;role:Role},now:s
 }
 export type Completion={jobId:string;technicianId:string;reportedAt:string;deadline:string;
  response:'pending'|'yes'|'no';source:null|'customer_yes'|'timeout'|'admin_distribute'|'admin_refund'};
+/** T154 G1 (locked): customer completion review window = 24 hours for new reports (was 1 hour). Mirrors complete_service_job. */
+export const COMPLETION_REVIEW_WINDOW_MS=24*3600000;
 export function reportCompletion(previous:Completion|null,jobId:string,technicianId:string,now:string):Completion{
  if(previous){requireValue(previous.jobId===jobId&&previous.technicianId===technicianId,'scope_conflict');return previous;}
  const stamp=Date.parse(now);requireValue(Number.isFinite(stamp),'invalid_server_time');
- return {jobId,technicianId,reportedAt:new Date(stamp).toISOString(),deadline:new Date(stamp+3600000).toISOString(),response:'pending',source:null};
+ return {jobId,technicianId,reportedAt:new Date(stamp).toISOString(),deadline:new Date(stamp+COMPLETION_REVIEW_WINDOW_MS).toISOString(),response:'pending',source:null};
 }
 export function completionDecision(current:Completion,action:'yes'|'no'|'timeout'|'admin_distribute'|'admin_refund',now:string):Completion{
  const time=Date.parse(now);requireValue(Number.isFinite(time),'invalid_server_time');

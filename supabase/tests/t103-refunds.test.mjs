@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {funded,sql} from './t103-fixtures.mjs';
+import {ensureAppointment,adminDecisionSql} from './t100-fixtures.mjs';
 
 // An isolated pre-existing captured balance fixture, not an executable payment path.
 function capturedFixture(f,intent){
@@ -10,7 +11,7 @@ function capturedFixture(f,intent){
 }
 for(const bothCaptured of [false,true])test('T103 full return verifies '+(bothCaptured?'two captured balances':'one captured balance and one hold')+' without entitlement',()=>{
  const f=funded();capturedFixture(f,f.intent);if(bothCaptured)capturedFixture(f,f.additional);
- sql(`select complete_service_job('${f.job}','${f.t}');select t100_answer_completion('${f.job}','${f.c}','no',t100_completion_version('${f.job}'));select stage10_create_complaint('${f.request}','${f.c}','T103 local full return of already captured fixture balances','t103-return:${randomUUID()}','[]');select t100_admin_finance_decision('${f.job}','${f.admin}','refund')`);
+ sql(`${ensureAppointment(f)}select complete_service_job('${f.job}','${f.t}');select t100_answer_completion('${f.job}','${f.c}','no',t100_completion_version('${f.job}'));select stage10_create_complaint('${f.request}','${f.c}','T103 local full return of already captured fixture balances','t103-return:${randomUUID()}','[]');${adminDecisionSql(f,'refund')}`);
  const id=sql(`select id from t100_finalizations where service_request_id='${f.request}'`);
  assert.equal(sql(`select state from t100_finalizations where id='${id}'`),'pending');
  sql(`select t100_process_fake_finalization('${id}')`);

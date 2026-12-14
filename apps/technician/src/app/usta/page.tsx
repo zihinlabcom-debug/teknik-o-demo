@@ -6,12 +6,15 @@ import {StatusBadge,statusLabel,TechnicianPageHero} from '@/components/technicia
 import {TechnicianAvailabilityToggle} from '@/components/technician-availability-toggle';
 import {ownTechnicianProfile} from '@/lib/technician-management';
 import {technicianActiveJobs,technicianOffers} from '@/lib/operation-server';
+import {ownTechnicianPaymentGate,PAYMENT_ACCOUNT_REQUIRED_MESSAGE} from '@/lib/finance/payment-eligibility';
 
 export default async function ProviderPanel(){
-  const [details,offers,jobs]=await Promise.all([ownTechnicianProfile(),technicianOffers(),technicianActiveJobs()]);
+  const [details,offers,jobs,paymentGate]=await Promise.all([ownTechnicianProfile(),technicianOffers(),technicianActiveJobs(),ownTechnicianPaymentGate()]);
   const profile=details.profile;
   const missingDocuments=details.categories.filter(category=>category.requiresDocument&&!category.hasVerifiedDocument);
-  const canChangeAvailability=profile?.approval_status==='approved'&&details.isActive;
+  // T154 G1 / A14: without a verified payment account a technician may switch off but never on.
+  const paymentAccountMissing=paymentGate.required&&!paymentGate.eligible;
+  const canChangeAvailability=profile?.approval_status==='approved'&&details.isActive&&(!paymentAccountMissing||profile?.is_available===true);
 
   return <><TechnicianPageHero eyebrow="HİZMETPEY" title="Ustanın hakkı, emeğin güvencesi." description="Büyük bir özveriyle, gece gündüz demeden çalışan ustalarımızın haklarını korumayı en büyük sorumluluğumuz biliyoruz. Alın terinin ve nitelikli iş gücünün her zaman yanındayız."/>
     <section aria-label="İş özeti" className="mb-4 grid grid-cols-2 gap-3 md:mb-0">
@@ -38,7 +41,8 @@ export default async function ProviderPanel(){
           {category.name} belgeniz {category.hasSubmittedDocument?'incelemede':'henüz yüklenmedi'}. Onay tamamlanana kadar bu kategoride iş alamazsınız.
         </p>)}
         {details.documents.length>0&&<div className="space-y-2">{details.documents.map(document=><p key={document.id} className="rounded-xl bg-[#F5F7FA] p-3 text-sm"><a className="font-bold text-[#082B4C] underline" href={`/api/technician/documents/${document.id}`} target="_blank" rel="noopener noreferrer">{document.original_file_name??'Belgeyi aç'}</a><span className="text-slate-500"> · {statusLabel(document.status)}</span></p>)}</div>}
-        {!canChangeAvailability&&<p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Müsaitlik yalnız onaylı ve aktif ustalarda değiştirilebilir.</p>}
+        {paymentAccountMissing&&<p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">{PAYMENT_ACCOUNT_REQUIRED_MESSAGE}</p>}
+        {!canChangeAvailability&&!paymentAccountMissing&&<p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Müsaitlik yalnız onaylı ve aktif ustalarda değiştirilebilir.</p>}
       </div>}
     </PanelCard>
 

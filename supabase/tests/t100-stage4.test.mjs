@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
-import {sql,container,database} from './t100-local-db.mjs';import {fixture} from './t100-fixtures.mjs';const run=promisify(execFile);
-const report=f=>sql(`set role service_role;select public.complete_service_job('${f.job}','${f.t}')`);
+import {sql,container,database} from './t100-local-db.mjs';import {fixture,ensureAppointment} from './t100-fixtures.mjs';const run=promisify(execFile);
+const report=f=>sql(`set role service_role;${ensureAppointment(f)}select public.complete_service_job('${f.job}','${f.t}')`);
 const answer=(f,a)=>JSON.parse(sql(`set role service_role;select public.t100_answer_completion('${f.job}','${f.c}','${a}',public.t100_completion_version('${f.job}'))`));
 const expire=f=>sql(`update public.t100_completion_reports set reported_at=now()-interval '2 hour',deadline=now()-interval '1 hour' where job_id='${f.job}'`);
 test('stage4 customer yes prepares one finalization and only then completes',()=>{const f=fixture();report(f);assert.equal(sql(`select status from public.service_jobs where id='${f.job}'`),'assigned');answer(f,'yes');const one=sql(`set role service_role;select public.t100_prepare_finalization('${f.job}')`);const two=sql(`set role service_role;select public.t100_prepare_finalization('${f.job}')`);assert.equal(one,two);assert.equal(sql(`select status from public.service_jobs where id='${f.job}'`),'completed');assert.equal(sql(`select count(*) from public.finance_transactions where intent_id='${f.intent}' and operation='capture'`),'1');});

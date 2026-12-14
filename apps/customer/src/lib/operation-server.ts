@@ -256,7 +256,7 @@ export async function customerRequestDetail(id:string){
     r.category_id?db.from('service_categories').select('name').eq('id',r.category_id).maybeSingle():Promise.resolve({data:null}),
     r.address_id?db.from('customer_addresses').select('address_line,label,city_id,district_id').eq('id',r.address_id).maybeSingle():Promise.resolve({data:null}),
     db.from('operational_events').select('id,event_type,occurred_at').eq('service_request_id',id).order('occurred_at',{ascending:false}).limit(30),
-    db.from('finance_payment_intents').select('id,status,amount,currency,authorized_amount,captured_amount,refunded_amount,updated_at').eq('service_request_id',id).eq('purpose','initial').maybeSingle(),
+    db.from('finance_payment_intents').select('id,status,provider,amount,currency,authorized_amount,captured_amount,refunded_amount,updated_at').eq('service_request_id',id).eq('purpose','initial').maybeSingle(),
     db.from('operational_events').select('id').eq('service_request_id',id).eq('event_type','distribution.manual_assignment_required').limit(1),
   ]);
 

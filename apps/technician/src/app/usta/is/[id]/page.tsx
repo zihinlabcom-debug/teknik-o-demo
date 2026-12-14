@@ -2,6 +2,7 @@ export const dynamic='force-dynamic';
 
 import {notFound} from 'next/navigation';
 import Link from 'next/link';
+import {LowerPrice} from '@/components/lower-price';
 import {technicianT100State} from '@/lib/t100-server';
 import {T100ServiceActions} from '@/components/t100-service-actions';
 import {EmptyPanelState,PanelCard,PanelHeading} from '@/components/operation-panel';
@@ -55,7 +56,8 @@ export default async function ProviderJobDetail({params}:{params:Promise<{id:str
 
     <PanelCard title="Saha adımları">
       <div className="grid gap-3">
-        {canComplete&&!lifecycle.completion&&!lifecycle.finalization&&<OperationActionButton endpoint={`/api/operations/jobs/${d.id}/complete`} label="İşi Tamamladım" confirmText="Müşteriye tamamlanma bildirimi gönderilsin mi? Müşteri onayı veya bir saatlik yanıt süresi beklenecek."/>}
+        {canComplete&&!lifecycle.completion&&!lifecycle.finalization&&<OperationActionButton endpoint={`/api/operations/jobs/${d.id}/complete`} label="İşi Tamamladım" confirmText="Müşteriye tamamlanma bildirimi gönderilsin mi? Müşteri onayı veya 24 saatlik yanıt süresi beklenecek."/>}
+        {canComplete&&!lifecycle.completion&&!lifecycle.finalization&&<LowerPrice job={d.id}/>}
         {d.status==='assigned'&&d.appointment_scheduling_expired&&<p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-900">Randevu belirleme süresi doldu. Bu iş için artık işlem yapılamaz.</p>}
         {d.status==='assigned'&&requestMode==='scheduled'&&Boolean(activeAppointment)&&!d.scheduled_service_date_reached&&<p role="status" className="rounded-xl bg-blue-50 p-3 text-sm text-blue-800">İş, müşterinin seçtiği hizmet tarihinden önce başlatılamaz veya tamamlanamaz.</p>}
         {['completed','cancelled'].includes(d.status)&&<p className="rounded-xl bg-[#F5F7FA] p-3 text-sm text-slate-600">Bu iş kapanmıştır.</p>}

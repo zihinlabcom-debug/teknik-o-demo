@@ -4,6 +4,7 @@ import {OperationError} from '@/lib/operation-error';
 import {requireRole,requireId,failDb} from '@/lib/operation-guard';
 import {boilerTechnicianSummary} from '../../../../src/lib/service-request-assessment-display';
 import {captureCompletedIyzicoJob,prepareIyzicoJobCompletion} from '@/lib/finance/iyzico-job-capture';
+import {isPaymentEligibilityRefusal,PAYMENT_ACCOUNT_REQUIRED_MESSAGE} from '@/lib/finance/payment-eligibility';
 
 export {OperationError,operationErrorResponse} from '@/lib/operation-error';
 
@@ -33,6 +34,8 @@ export async function acceptTechnicianDispatch(dispatchId:string){
   if(error){
     if(error.message==='Technician is excluded from this request')
       throw new OperationError('technician_excluded',403,'İptal ettiğiniz talebi tekrar kabul edemezsiniz.');
+    if(isPaymentEligibilityRefusal(error.message))
+      throw new OperationError('payment_account_required',403,PAYMENT_ACCOUNT_REQUIRED_MESSAGE);
     failDb(error,'İş kabulü');
   }
   // An old idempotency entry can outlive cancellation; do not return it as an active acceptance.
@@ -58,12 +61,23 @@ export async function startTechnicianJob(jobId:string){
   return {id:data};
 }
 
-export async function completeTechnicianJob(jobId:string,ip='127.0.0.1'){
+export async function completeTechnicianJob(jobId:string,ip='127.0.0.1',lower?:unknown){
   requireId(jobId);
   const account=await requireRole('technician');
   const db=adminSupabase();
   // A technician report never captures money. Customer decision / timeout owns finalization.
   void ip;
+  if(lower!==undefined){
+    const {finalAmount,reason}=(lower??{}) as Record<string,unknown>;
+    if(typeof finalAmount!=='string'||!/^\d{1,10}([.,]\d{1,2})?$/.test(finalAmount)||Number(finalAmount.replace(',','.'))<=0||
+      typeof reason!=='string'||reason.trim().length<10||reason.length>1000)
+      throw new OperationError('invalid_input',400,'Geçerli bir bedel ve en az 10 karakterlik gerekçe girin.');
+    const {error}=await db.rpc('t154_complete_service_job_with_final_price',{
+      p_job_id:jobId,p_technician_id:account.id,p_final_amount:finalAmount.replace(',','.'),p_reason:reason.trim()
+    });
+    if(error)throw new OperationError('invalid_state',409,'Düşük bedel bildirilemedi. Tutarı, randevuyu ve ek maliyet durumunu kontrol edin.');
+    return {id:jobId,completion:'awaiting_customer' as const};
+  }
   const {data,error}=await db.rpc('complete_service_job',{
     p_job_id:jobId,
     p_technician_id:account.id,

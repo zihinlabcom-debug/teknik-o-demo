@@ -76,7 +76,8 @@ begin
   perform public.finance_iyzico_claim_operation(f.additional_intent_id,f.request_id,f.customer_id,f.job_id,'authorize',op,op,op,repeat('c',64),500,'TRY',f.request_id::text,payment_id,null,null);
   raise exception 'additional authorization started before initial POST_AUTH';
  exception when others then
-  if sqlerrm not like '%T142 verified initial POST_AUTH required%'then raise;end if;
+  -- T154 G1: since T143 (20261210113828) every additional PRE_AUTH is refused outright, before the T142 timing check.
+  if sqlerrm not like '%T143 additional PRE_AUTH is forbidden%'then raise;end if;
  end;
  if(select state from public.t142_additional_cost_cases where id=f.case_id)<>'pending_initial_capture'then raise exception 'early authorization changed state';end if;
  if exists(select 1 from public.finance_iyzico_operations where intent_id=f.additional_intent_id and operation='authorize')then raise exception 'early authorization created provider journal';end if;
@@ -92,15 +93,17 @@ begin
  if(select count(*)from public.finance_transactions where intent_id=f.initial_intent_id and operation='capture'and status='succeeded')<>1 then raise exception 'initial capture was not exactly once';end if;
  additional_op:='t142-additional-'||replace(gen_random_uuid()::text,'-','');
  select provider_reference into payment_id from public.finance_payment_intents where id=f.additional_intent_id;
- first_claim:=public.finance_iyzico_claim_operation(f.additional_intent_id,f.request_id,f.customer_id,f.job_id,'authorize',additional_op,additional_op,additional_op,repeat('d',64),500,'TRY',f.request_id::text,payment_id,null,null);
- replay:=public.finance_iyzico_claim_operation(f.additional_intent_id,f.request_id,f.customer_id,f.job_id,'authorize',additional_op,additional_op,additional_op,repeat('d',64),500,'TRY',f.request_id::text,payment_id,null,null);
- if first_claim->>'kind'<>'claimed'or replay->>'kind'<>'existing'then raise exception 'additional authorization idempotency failed';end if;
- update public.finance_iyzico_operations o set state='succeeded',claim_token=null,signature_verified=true,provider_phase='PRE_AUTH',payment_id='t142-additional-payment-'||f.additional_intent_id::text
-  where o.intent_id=f.additional_intent_id and o.operation_id=additional_op;
- perform public.finance_apply_iyzico_operation(f.additional_intent_id,additional_op);
- set constraints t142_additional_authorized immediate;
- if(select state from public.t142_additional_cost_cases where id=f.case_id)<>'ready_to_continue'then raise exception 'two verified payments did not reach ready_to_continue';end if;
- if(select count(*)from public.finance_iyzico_operations where intent_id=f.additional_intent_id and operation='authorize')<>1 then raise exception 'duplicate additional authorization journal';end if;
+ -- T154 G1: T143 replaced the additional PRE_AUTH with a direct AUTH charge (product rule; T143 A03). The additional
+ -- authorization must now be refused even after the verified initial POST_AUTH; the success path to ready_to_continue
+ -- is covered by t143_direct_charge_integration.sql (A01) on the same schema.
+ begin
+  first_claim:=public.finance_iyzico_claim_operation(f.additional_intent_id,f.request_id,f.customer_id,f.job_id,'authorize',additional_op,additional_op,additional_op,repeat('d',64),500,'TRY',f.request_id::text,payment_id,null,null);
+  raise exception 'additional PRE_AUTH accepted after T143';
+ exception when others then
+  if sqlerrm not like '%T143 additional PRE_AUTH is forbidden%'then raise;end if;
+ end;
+ if(select state from public.t142_additional_cost_cases where id=f.case_id)<>'awaiting_additional_payment'then raise exception 'refused additional PRE_AUTH changed state (T143 moves a verified initial capture to awaiting_additional_payment): %',(select state from public.t142_additional_cost_cases where id=f.case_id);end if;
+ if exists(select 1 from public.finance_iyzico_operations where intent_id=f.additional_intent_id and operation='authorize')then raise exception 'refused additional PRE_AUTH created provider journal';end if;
 end$test$;
 
 do $test$

@@ -1,13 +1,16 @@
 'use client';
 import {useState} from 'react';import {useRouter} from 'next/navigation';
-type Phase='ready'|'working'|'distributed'|'declined'|'review'|'secured';
+type Phase='ready'|'working'|'distributed'|'declined'|'review'|'secured'|'exhausted';
+// T154 G1 / A02: a verified bank decline keeps the card form open for a new attempt (same or another card).
+const DECLINED_MESSAGE='Kartınız banka tarafından reddedildi; ödeme alınmadı. Aynı kartla yeniden deneyebilir veya farklı bir kart kullanabilirsiniz.';
+const ADDITIONAL_DECLINED_MESSAGE='Ek ödemeniz banka tarafından reddedildi; ödeme alınmadı. Aynı veya farklı bir kartla yeniden deneyebilirsiniz (toplam 3 deneme hakkı).';
 type Result={outcome?:string;coreApplied?:boolean;distributionStarted?:boolean;reconciliationRequired?:boolean;error?:string};
 export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialReview=false}:{intentId:string;purpose?:'initial'|'additional';initialReview?:boolean}){
   const router=useRouter();
   const [phase,setPhase]=useState<Phase>(initialReview?'review':'ready'),[message,setMessage]=useState<string|null>(null);
   const [card,setCard]=useState({cardHolderName:'',cardNumber:'',expireMonth:'',expireYear:'',cvc:''});
   async function submit(){
-    if(phase==='working'||phase==='distributed'||phase==='secured'||phase==='review')return;
+    if(phase==='working'||phase==='distributed'||phase==='secured'||phase==='review'||phase==='exhausted')return;
     setPhase('working');setMessage(null);
     try{
       const response=await fetch('/api/finance/iyzico/authorize',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -15,11 +18,13 @@ export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialR
       setCard({cardHolderName:'',cardNumber:'',expireMonth:'',expireYear:'',cvc:''});
       const body=await response.json().catch(()=>({})) as Result;
       if(response.status===202||body.reconciliationRequired){setPhase('review');setMessage('Sonuç belirsiz veya mutabakat bekliyor. Yeni provizyon göndermeyin; Durumu doğrula ile Retrieve çalıştırın.');return;}
-      if(response.status===400){setPhase('ready');setMessage(body.error||'Kart alanlarını kontrol edin.');return;}
+      // T154 G1 / C06: 409 = the three additional-payment attempts are used; no further attempt is offered.
+      if(response.status===409&&purpose==='additional'){setPhase('exhausted');setMessage(body.error||'Ek ödeme deneme hakkı doldu.');router.refresh();return;}
+      if(response.status===400||response.status===422){setPhase('ready');setMessage(body.error||'Kart alanlarını kontrol edin.');return;}
       if(!response.ok){setPhase('review');setMessage(body.error||'Ödeme sonucu doğrulanamadı; yeniden provizyon göndermeyin.');return;}
       if(purpose==='additional'&&body.outcome==='succeeded'&&body.coreApplied===true&&!body.reconciliationRequired){setPhase('secured');setMessage('Ek tutarın doğrudan tahsilatı doğrulandı. İki tahsilat da kesinleştiğinde hizmet devam eder.');router.refresh();return;}
       if(body.outcome==='succeeded'&&body.distributionStarted){setPhase('distributed');setMessage('Sandbox provizyonu doğrulandı ve usta dağıtımı başlatıldı.');return;}
-      if(body.outcome==='declined'){setPhase('declined');setMessage('Provizyon reddi doğrulandı. Başka kartla yeni deneme için güncel ödeme durumunu kontrol edin.');router.refresh();return;}
+      if(body.outcome==='declined'){setPhase('declined');setMessage(purpose==='additional'?ADDITIONAL_DECLINED_MESSAGE:DECLINED_MESSAGE);router.refresh();return;}
       setPhase('review');setMessage('Ödeme veya dağıtım sonucu doğrulanamadı. Yeni provizyon göndermeyin.');
     }catch{setCard({cardHolderName:'',cardNumber:'',expireMonth:'',expireYear:'',cvc:''});setPhase('review');setMessage('Bağlantı sonucu belirsiz. Yeni provizyon göndermeyin; önce durumu doğrulayın.');}
   }
@@ -29,12 +34,13 @@ export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialR
       const body=await response.json().catch(()=>({})) as Result;
       if(response.ok&&purpose==='additional'&&body.outcome==='succeeded'&&body.coreApplied===true&&!body.reconciliationRequired){setPhase('secured');setMessage('Ek doğrudan tahsilat sağlayıcı kaydından doğrulandı.');router.refresh();return;}
       if(response.ok&&body.outcome==='succeeded'&&body.distributionStarted&&!body.reconciliationRequired){setPhase('distributed');setMessage('Sağlayıcı kaydı doğrulandı ve usta dağıtımı başlatıldı.');return;}
+      if(response.ok&&body.outcome==='declined'){setPhase('declined');setMessage(purpose==='additional'?ADDITIONAL_DECLINED_MESSAGE:DECLINED_MESSAGE);router.refresh();return;}
       setPhase('review');setMessage(body.error||'Sağlayıcı durumu henüz kesinleştirilemedi. Manuel inceleme gerekli.');
     }catch{setPhase('review');setMessage('Mutabakat isteği tamamlanamadı. Otomatik ödeme tekrarı yapılmadı.');}
   }
   return <section aria-label="İyzico Sandbox ödemesi" className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-sm">
     <p className="text-[10px] font-black uppercase tracking-[0.14em] text-amber-950">Yalnız iyzico Sandbox — gerçek para kullanılmaz</p>
-    {phase!=='distributed'&&phase!=='secured'&&phase!=='review'&&phase!=='declined'&&<div className="mt-3 grid grid-cols-2 gap-2">
+    {phase!=='distributed'&&phase!=='secured'&&phase!=='review'&&phase!=='exhausted'&&<div className="mt-3 grid grid-cols-2 gap-2">
       <input aria-label="Kart üzerindeki ad" placeholder="Kart üzerindeki ad" value={card.cardHolderName} onChange={e=>setCard({...card,cardHolderName:e.target.value})} className="col-span-2 rounded-lg border p-2 text-xs" />
       <input aria-label="Test kart numarası" inputMode="numeric" autoComplete="off" placeholder="Test kart numarası" value={card.cardNumber} onChange={e=>setCard({...card,cardNumber:e.target.value})} className="col-span-2 rounded-lg border p-2 text-xs" />
       <input aria-label="Son kullanma ayı" inputMode="numeric" placeholder="AA" value={card.expireMonth} onChange={e=>setCard({...card,expireMonth:e.target.value})} className="rounded-lg border p-2 text-xs" />

@@ -81,6 +81,9 @@ export async function adminManualAssignServiceJob(
   });
 
   if(error){
+    // T154 G1 / A14: an unverified technician payment account is refused by the database; say so.
+    if(/T154 technician payment account is not eligible/.test(error.message??''))
+      throw new OperationError('technician_payment_account_required',409,'Seçilen ustanın ödeme hesabı doğrulanmadığı için yeni iş atanamaz.');
     throw new OperationError(
       'manual_assignment_failed',
       409,

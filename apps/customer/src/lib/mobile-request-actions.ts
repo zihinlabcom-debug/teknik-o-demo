@@ -11,6 +11,8 @@ export async function readOwnRequestActions(id:string){
  const state=await customerT100State(id);
  const {data:payment,error}=await adminSupabase().from('finance_payment_intents').select('provider,environment,status,currency').eq('customer_id',actor.id).eq('service_request_id',id).eq('purpose','initial').maybeSingle();
  if(error)throw new MobileError(503,'payments_unavailable');
+ const lower=state.completion&&!state.completion.voided_at?await adminSupabase().from('t154_final_price_reports').select('final_amount').eq('service_request_id',id).eq('job_id',state.jobId).maybeSingle():null;
+ if(lower?.error)throw new MobileError(503,'payments_unavailable');
  const currency=payment?.currency==='TRY'?'TRY':null;
  const simulation=payment?.provider==='fake'&&payment.environment==='sandbox'&&process.env.T100_SIMULATION_ONLY==='true';
  const sandbox=payment?.provider==='iyzico'&&payment.environment==='sandbox'&&process.env.T100_IYZICO_EXECUTION_ENABLED==='true'&&process.env.STAGE12_IYZICO_SANDBOX_ENABLED==='true';
@@ -19,7 +21,7 @@ export async function readOwnRequestActions(id:string){
  return {requestId:state.requestId,jobId:state.jobId,jobStatus:state.jobStatus,serverNow:state.serverNow,
  currency,financeReady,execution:simulation?'simulation':sandbox?'sandbox':'blocked',
  writeEnabled:process.env.T137_MOBILE_REQUEST_ACTIONS_ENABLED==='true',policy:state.policy,
- completion:state.completion?{version:state.completion.version,response:state.completion.response,deadline:state.completion.deadline,voided:state.completion.voided_at!==null}:null,
+ completion:state.completion?{finalAmount:lower?.data?.final_amount,version:state.completion.version,response:state.completion.response,deadline:state.completion.deadline,voided:state.completion.voided_at!==null}:null,
  reviewOpen:state.review?.status==='open',held:state.operationalHold===true,
  finalization:state.finalization?{action:state.finalization.action,state:state.finalization.state}:null};
 }

@@ -2,10 +2,12 @@
 // T144 container. Every call is its own transaction executed as `service_role`, which is
 // what the service-role Supabase client does in production.
 import {execFileSync} from 'node:child_process';
+import {T154_CONTAINER,useT154Target,assertT154Target} from '../t154-finance-target.mjs';
 
 export const DOCKER=process.env.T145_DOCKER??'D:\\DockerDesktop-T111\\app\\resources\\bin\\docker.exe';
-export const CONTAINER=process.env.T145_CONTAINER??'hizmetpey-t145-final-20261210';
-if(!['hizmetpey-t145-final-20261210','hizmetpey-t145-fix-verify-20261210'].includes(CONTAINER))throw new Error('t145_unexpected_container');
+export const CONTAINER=useT154Target?T154_CONTAINER:(process.env.T145_CONTAINER??'hizmetpey-t145-final-20261210');
+if(useT154Target)assertT154Target(DOCKER);
+else if(!['hizmetpey-t145-final-20261210','hizmetpey-t145-fix-verify-20261210'].includes(CONTAINER))throw new Error('t145_unexpected_container');
 
 const quote=v=>`'${String(v).replace(/'/g,"''")}'`;
 const ident=v=>{if(!/^[a-z_][a-z0-9_]*$/.test(v))throw new Error(`t145_bad_identifier:${v}`);return `"${v}"`;};

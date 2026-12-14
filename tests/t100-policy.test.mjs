@@ -21,7 +21,7 @@ test('old and cancelled appointments ignored',()=>assert.equal(cancellationPolic
 test('ambiguous active appointments fail closed',()=>assert.throws(()=>cancellationPolicy({...scope,appointments:[appointment(now),appointment(now)]},actor,now)));
 for(const status of ['completed','cancelled'])test('terminal job '+status,()=>assert.equal(cancellationPolicy({...scope,jobStatus:status,requestStatus:status},actor,now).action,'closed'));
 for(const a of [{id:'other',role:'customer'},{id:'oldtech',role:'technician'},{id:'admin',role:'admin'}])test('wrong owner '+a.id,()=>assert.throws(()=>cancellationPolicy(scope,a,now)));
-test('report retry preserves original deadline',()=>{const s=reportCompletion(null,'j','t',now);assert.strictEqual(reportCompletion(s,'j','t','2026-10-26T00:00:00Z'),s);assert.equal(s.deadline,'2026-10-25T13:00:00.000Z');});
+test('report retry preserves original deadline',()=>{const s=reportCompletion(null,'j','t',now);assert.strictEqual(reportCompletion(s,'j','t','2026-10-26T00:00:00Z'),s);assert.equal(s.deadline,'2026-10-26T12:00:00.000Z');});
 test('no survives form navigation and timeout',()=>{const s=completionDecision(reportCompletion(null,'j','t',now),'no',now);assert.throws(()=>completionDecision(s,'timeout','2026-10-25T13:01:00Z'));assert.throws(()=>completionDecision(s,'yes',now));assert.equal(completionDecision(s,'admin_refund',now).source,'admin_refund');});
 test('timeout not before deadline',()=>assert.throws(()=>completionDecision(reportCompletion(null,'j','t',now),'timeout',now)));
 test('yes and timeout separate causes',()=>{const s=reportCompletion(null,'j','t',now);assert.equal(completionDecision(s,'yes',now).source,'customer_yes');assert.equal(completionDecision(s,'timeout',s.deadline).source,'timeout');});

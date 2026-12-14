@@ -10,6 +10,7 @@ const links=[
   {href:'/admin/talepler',label:'Talepler',group:'Operasyon'},
   {href:'/admin/ek-maliyet',label:'Ek maliyet talepleri',group:'Operasyon'},
   {href:'/admin/hak-edis',label:'Hak ediş ve uzlaştırma',group:'Operasyon'},
+  {href:'/admin/finans',label:'Banka İtirazları',group:'Finans'},
   {href:'/admin/sikayetler',label:'Şikâyetler',group:'Operasyon'},
   {href:'/admin/garanti',label:'Garanti',group:'Operasyon'},
   {href:'/admin/musteriler',label:'Müşteriler',group:'Kullanıcılar'},

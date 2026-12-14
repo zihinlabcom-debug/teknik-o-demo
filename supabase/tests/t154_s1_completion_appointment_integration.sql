@@ -61,18 +61,22 @@ select pg_temp.ok(pg_temp.err(format('select public.complete_service_job(%L,%L)'
 select pg_temp.s1_fixture('flow');
 select pg_temp.ok(pg_temp.err(format('select public.start_service_job(%L,%L)',job_id,technician_id))='Active appointment required before starting job','S1-4 start without appointment refused') from s1 where label='flow';
 
--- S1-5 valid flow: appointment inside 60 min and 24 h, start, completion report, one-hour window.
-select public.create_service_appointment(job_id,technician_id,clock_timestamp()+interval '2 minutes') from s1 where label='flow';
+-- S1-5 valid flow: appointment inside 60 min and 24 h, start, completion report, customer review window (T154 G1 locked decision: 24 hours, was 1 hour).
+select public.create_service_appointment(job_id,technician_id,case when (now() at time zone 'Europe/Istanbul')::time between time '09:00' and time '19:50'
+ then clock_timestamp()+interval '5 minutes'
+ else (((now() at time zone 'Europe/Istanbul')::date + case when (now() at time zone 'Europe/Istanbul')::time>=time '19:50' then 1 else 0 end)+time '10:00') at time zone 'Europe/Istanbul' end) from s1 where label='flow';
 select public.start_service_job(job_id,technician_id) from s1 where label='flow';
 select public.complete_service_job(job_id,technician_id) from s1 where label='flow';
-select pg_temp.ok((select r.deadline-r.reported_at=interval '1 hour' and r.response='pending' and r.resolution is null from public.t100_completion_reports r join s1 on s1.job_id=r.job_id where s1.label='flow'),'S1-5 report written, customer window exactly 1 hour');
+select pg_temp.ok((select r.deadline-r.reported_at=interval '24 hours' and r.response='pending' and r.resolution is null from public.t100_completion_reports r join s1 on s1.job_id=r.job_id where s1.label='flow'),'S1-5 report written, customer window exactly 24 hours (G1)');
 
 -- S1-7 locked decision: an assigned (never started) job with a valid appointment is reported without start_service_job.
 select pg_temp.s1_fixture('assigned_appt');
-select public.create_service_appointment(job_id,technician_id,clock_timestamp()+interval '5 minutes') from s1 where label='assigned_appt';
+select public.create_service_appointment(job_id,technician_id,case when (now() at time zone 'Europe/Istanbul')::time between time '09:00' and time '19:50'
+ then clock_timestamp()+interval '5 minutes'
+ else (((now() at time zone 'Europe/Istanbul')::date + case when (now() at time zone 'Europe/Istanbul')::time>=time '19:50' then 1 else 0 end)+time '10:00') at time zone 'Europe/Istanbul' end) from s1 where label='assigned_appt';
 select pg_temp.ok(pg_temp.err(format('select public.complete_service_job(%L,%L)',job_id,technician_id)) is null,'S1-7 assigned + appointment + not started -> completion accepted') from s1 where label='assigned_appt';
 select pg_temp.ok((select j.status='assigned' and j.started_at is null from public.service_jobs j join s1 on s1.job_id=j.id where s1.label='assigned_appt'),'S1-7 job stays assigned, no start step introduced');
-select pg_temp.ok((select r.deadline-r.reported_at=interval '1 hour' and r.response='pending' from public.t100_completion_reports r join s1 on s1.job_id=r.job_id where s1.label='assigned_appt'),'S1-7 customer window exactly 1 hour after the report');
+select pg_temp.ok((select r.deadline-r.reported_at=interval '24 hours' and r.response='pending' from public.t100_completion_reports r join s1 on s1.job_id=r.job_id where s1.label='assigned_appt'),'S1-7 customer window exactly 24 hours (G1) after the report');
 select pg_temp.ok((select count(*)=1 from public.operational_events e join s1 on s1.job_id=e.job_id where s1.label='assigned_appt' and e.event_type='completion.reported'),'S1-7 one completion.reported event');
 
 -- S1-8 scheduled job without appointment: refused with the appointment error, no report written.
@@ -90,10 +94,15 @@ select pg_temp.ok((select j.status='assigned' from public.service_jobs j join s1
 -- S1-6 incident shape: assigned (not started) immediate job with appointment, reported, customer silent, finalization
 -- runs more than one hour after assignment. Before the fix the report had no appointment and preparation blocked.
 select pg_temp.s1_fixture('timeout');
-select public.create_service_appointment(job_id,technician_id,clock_timestamp()+interval '2 minutes') from s1 where label='timeout';
+select public.create_service_appointment(job_id,technician_id,case when (now() at time zone 'Europe/Istanbul')::time between time '09:00' and time '19:50'
+ then clock_timestamp()+interval '5 minutes'
+ else (((now() at time zone 'Europe/Istanbul')::date + case when (now() at time zone 'Europe/Istanbul')::time>=time '19:50' then 1 else 0 end)+time '10:00') at time zone 'Europe/Istanbul' end) from s1 where label='timeout';
 select public.complete_service_job(job_id,technician_id) from s1 where label='timeout';
-update public.service_jobs set assigned_at=assigned_at-interval '63 minutes' where id=(select job_id from s1 where label='timeout');
-update public.t100_completion_reports set reported_at=reported_at-interval '61 minutes',deadline=deadline-interval '61 minutes' where job_id=(select job_id from s1 where label='timeout');
+update public.service_jobs set assigned_at=assigned_at-interval '1443 minutes' where id=(select job_id from s1 where label='timeout');
+update public.t100_completion_reports set reported_at=reported_at-interval '1441 minutes',deadline=deadline-interval '1441 minutes' where job_id=(select job_id from s1 where label='timeout');
+-- T154 G1: customer window is 24 h, so the whole timeline (assignment, appointment, report) is shifted by 24 h + 1 min
+-- instead of 61 min; relative order and the 60-minute appointment rule are unchanged.
+update public.service_appointments set starts_at=starts_at-interval '1441 minutes' where job_id=(select job_id from s1 where label='timeout');
 select public.t100_completion_tick(10);
 select pg_temp.ok((select r.resolution='timeout' and not r.prepare_blocked and r.prepare_error_code is null from public.t100_completion_reports r join s1 on s1.job_id=r.job_id where s1.label='timeout'),'S1-6 timeout resolution, preparation not blocked');
 select pg_temp.ok((select count(*)=1 from public.t100_finalizations f join s1 on s1.request_id=f.service_request_id where s1.label='timeout' and f.source='timeout' and f.action='distribute'),'S1-6 exactly one distribute finalization (source timeout)');

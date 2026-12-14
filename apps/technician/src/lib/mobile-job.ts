@@ -50,7 +50,7 @@ export async function runOwnJobCommand(id:string,command:unknown,body:unknown){
     }
     if(input.command==='appointment')await createTechnicianAppointment(id,input.startsAt);
     else if(input.command==='start')await startTechnicianJob(id);
-    else await completeTechnicianJob(id);
+    else await completeTechnicianJob(id,undefined,body&&Object.keys(body).length?body:undefined);
     const job=await readOwnJob(id);
     if(input.command==='start'&&job.status!=='in_progress')throw new MobileError(409,'job_changed');
     if(input.command==='complete'&&!job.completionReport&&job.status!=='completed')throw new MobileError(409,'job_changed');

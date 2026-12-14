@@ -4,13 +4,17 @@ import {readFileSync,readdirSync,writeFileSync,mkdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 const root=fileURLToPath(new URL('../../',import.meta.url));
-export const container='hizmetpey-t100-pg-20261025';
-export const database=process.argv.find(a=>a.startsWith('--database='))?.split('=')[1]??'t100';
-if(!/^t100(?:_[a-z0-9]+)*$/.test(database))throw Error('Invalid T100-only database');
+// T154 G1: T102/T103 suites build their base job with this T100 fixture; T100_FIXTURE_TARGET=t102|t103 keeps fixture rows
+// in the same isolated database those assertions read (same label/network checks, matching scope).
+const target=['t102','t103'].includes(process.env.T100_FIXTURE_TARGET)?process.env.T100_FIXTURE_TARGET:null;
+const scope=target??'t100';
+export const container='hizmetpey-'+scope+'-pg-20261025';
+export const database=target?(process.env[target.toUpperCase()+'_TEST_DATABASE']??target):(process.argv.find(a=>a.startsWith('--database='))?.split('=')[1]??'t100');
+if(!new RegExp('^'+scope+'(?:_[a-z0-9]+)*$').test(database))throw Error('Invalid T100-only database');
 export function assertTarget(){
  const [c]=JSON.parse(execFileSync('docker',['inspect',container],{encoding:'utf8'}));
- if(c.Name!=='/'+container||c.Config.Labels?.['hizmetpey.scope']!=='t100'||
- c.Config.Labels?.['hizmetpey.owner']!=='codex-t100'||c.HostConfig.NetworkMode!=='none'||
+ if(c.Name!=='/'+container||c.Config.Labels?.['hizmetpey.scope']!==scope||
+ c.Config.Labels?.['hizmetpey.owner']!=='codex-'+scope||c.HostConfig.NetworkMode!=='none'||
  !c.State.Running||c.Mounts.some(m=>m.Type==='volume'||m.Type==='bind')||
  Object.keys(c.HostConfig.PortBindings??{}).length)throw Error('Unsafe PostgreSQL test target');
 }

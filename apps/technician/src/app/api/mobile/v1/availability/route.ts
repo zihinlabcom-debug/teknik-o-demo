@@ -3,6 +3,7 @@ import { availabilityCommand } from '../../../../../../../../src/lib/mobile-avai
 import { mobileAccount, MobileError } from '../../../../../../../../src/lib/mobile-principal';
 import { adminSupabase } from '@/lib/account-supabase';
 import { setOwnTechnicianAvailability } from '@/lib/technician-management';
+import { OperationError } from '@/lib/operation-error';
 export const dynamic = 'force-dynamic';
 async function readAvailability() {
     const account = mobileAccount();
@@ -17,6 +18,10 @@ export async function GET(request: Request) { return mobileRead(request, 'techni
 export async function PUT(request: Request) {
     return mobileAvailabilityWrite(request, () => availabilityCommand(request, async available => {
         try { return await setOwnTechnicianAvailability(available); }
-        catch { throw new MobileError(409, 'availability_unavailable'); }
+        catch (cause) {
+            // T154 G1 / A14: an unverified payment account is a distinct, actionable refusal.
+            if (cause instanceof OperationError && cause.code === 'payment_account_required') throw new MobileError(409, 'payment_account_required');
+            throw new MobileError(409, 'availability_unavailable');
+        }
     }, readAvailability));
 }

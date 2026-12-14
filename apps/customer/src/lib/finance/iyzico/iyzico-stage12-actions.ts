@@ -6,6 +6,10 @@ import {FinanceInputError} from '../sandbox-contract';
 import {createIyzicoStage12Server,resolveIyzicoStage12BasketItem} from './iyzico-stage12-factory';
 import {canonicalTryAmount} from './iyzico-money';
 import type {IyzicoPaymentCard} from './iyzico-types';
+import {randomUUID} from 'node:crypto';
+import {loadIyzicoSandboxConfig} from './iyzico-config';
+import {IyzicoHttpTransport} from './iyzico-transport';
+import {CARD_TYPE_UNVERIFIED_MESSAGE,CREDIT_CARD_ONLY_PREAUTH_MESSAGE,cardBin,lookupPreAuthCardType,preAuthCardDecision} from './iyzico-card-type';
 
 function required(value:unknown,code:string):string{
   if(typeof value!=='string'||value.trim().length===0)throw new FinanceInputError(code,409,'Sandbox ödeme profili eksik.');
@@ -64,6 +68,16 @@ export async function authorizeIyzicoSandboxIntent(
   const commonAddress={contactName:fullName,city:cityName,country:'Turkey',address:addressLine};
   const server=createIyzicoStage12Server();
   const scope=await server.intentScope(intentId,account.id);
+  // T154 G1 R2 / A13 (locked): only a provider-confirmed CREDIT_CARD may carry a PRE_AUTH. Debit and prepaid cards are
+  // refused; an undetermined type (timeout, provider error, untrusted answer) starts no PRE_AUTH and makes no type claim.
+  if(scope.purpose!=='additional'){
+    if(!cardBin(paymentCard.cardNumber))throw new FinanceInputError('invalid_card_number',400,'Kart numarasını kontrol edin.');
+    const cardType=await lookupPreAuthCardType(new IyzicoHttpTransport(loadIyzicoSandboxConfig()),paymentCard.cardNumber,
+      `hp-bin-${randomUUID()}`);
+    const decision=preAuthCardDecision(cardType);
+    if(decision==='credit_card_required')throw new FinanceInputError('credit_card_required',422,CREDIT_CARD_ONLY_PREAUTH_MESSAGE);
+    if(decision==='card_type_unverified')throw new FinanceInputError('card_type_unverified',422,CARD_TYPE_UNVERIFIED_MESSAGE);
+  }
   const basketItem=await resolveIyzicoStage12BasketItem(intentId,scope,{id:request.id,price:scope.amount,
     name:scope.purpose==='additional'?'HizmetPey ek maliyet':'HizmetPey test hizmeti',category1:'Hizmet',itemType:'VIRTUAL'});
   const payload={

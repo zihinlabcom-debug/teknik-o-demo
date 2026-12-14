@@ -3,10 +3,10 @@ import {randomUUID} from 'node:crypto';
 import type {FinanceProviderAdapter,FinanceProviderResult} from '../provider-contract';
 import {IyzicoOperationManager,type IyzicoManagedResult} from './iyzico-operation-manager';
 import {
-  stage12IyzicoOperationKeys,type IyzicoStage12Scope,
+  IyzicoAttemptsExhaustedError,stage12IyzicoOperationKeys,type IyzicoStage12Scope,
 } from './iyzico-stage12-contract';
 import {canonicalTryAmount,type TryAmount} from './iyzico-money';
-import type {IyzicoOperationStore} from './iyzico-operation-store';
+import type {IyzicoOperationRecord,IyzicoOperationStore} from './iyzico-operation-store';
 import type {
   IyzicoAddress,IyzicoAuthorizeInput,IyzicoBuyer,IyzicoCancelInput,IyzicoCaptureInput,IyzicoDirectChargeInput,
   IyzicoPaymentCard,IyzicoRefundInput,IyzicoRetrieveInput,
@@ -64,6 +64,24 @@ export interface IyzicoStage12RepositoryPort {
   issue(scope:IyzicoStage12Scope,code:string):Promise<void>;
   authorizeAdditionalPayment?(intentId:string,customerId:string,operationId:string):Promise<void>;
   recordDirectChargeOutcome?(intentId:string,operationId:string,outcome:string):Promise<void>;
+}
+
+/** Defensive scan bound for attempt lookup only; it is not a customer retry limit. */
+const MAX_AUTHORIZE_ATTEMPT_SCAN=50;
+/** T154 G1 / A02: attempt 1 keeps the historical 'initial' identifiers; later attempts are distinct. */
+export function initialAuthorizeDiscriminator(attempt:number):string{
+  if(!Number.isInteger(attempt)||attempt<1)throw new Error('iyzico_authorize_attempt_invalid');
+  return attempt===1?'initial':`initial:retry:${attempt}`;
+}
+
+/** T154 G1 / C06 (locked): three payment attempts per accepted additional cost, the first included. */
+export const MAX_ADDITIONAL_PAYMENT_ATTEMPTS=3;
+export const ADDITIONAL_PAYMENT_EXHAUSTED_MESSAGE=
+  'Ek ödeme için üç deneme hakkı kullanıldı. Ana hizmetiniz iptal edilmedi; ek ödeme beklemede ve ustanız bilgilendirildi.';
+export function directChargeDiscriminator(attempt:number):string{
+  if(!Number.isInteger(attempt)||attempt<1||attempt>MAX_ADDITIONAL_PAYMENT_ATTEMPTS)
+    throw new Error('t143_direct_charge_attempt_invalid');
+  return attempt===1?'customer-authorized':`customer-authorized:retry:${attempt}`;
 }
 
 function resultCode(operation:string,result:FinanceProviderResult):string{
@@ -130,11 +148,56 @@ export class IyzicoStage12Server {
     intentId:string,customerId:string,payload:Stage12AuthorizePayload,
   ):Promise<IyzicoStage12Outcome>{
     const scope=await this.context(intentId,customerId);
-    const keys=stage12IyzicoOperationKeys(scope,'authorize','initial');
+    // T154 G1 / A02: a verified (signed) decline opens a new attempt with its own deterministic
+    // identifiers, so the customer may retry with the same or another card. An unresolved attempt
+    // is verified first and never followed by a second money movement.
+    let attempt=1;
+    const latest=await this.latestAuthorizeAttempt(scope);
+    if(latest){
+      if(latest.record.state==='unknown')
+        return this.reconcile(intentId,customerId,latest.record.operationId);
+      if(latest.record.state==='declined'&&latest.record.result?.signatureVerified===true){
+        if(scope.intentStatus==='pending_authorization')
+          await this.repository.apply(intentId,latest.record.operationId);
+        const current=scope.intentStatus==='pending_authorization'?await this.context(intentId,customerId):scope;
+        attempt=current.intentStatus==='authorization_failed'?latest.attempt+1:latest.attempt;
+      }else attempt=latest.attempt;
+    }
+    const keys=stage12IyzicoOperationKeys(scope,'authorize',initialAuthorizeDiscriminator(attempt));
     const manager=new IyzicoOperationManager(this.adapter,this.repository.store(scope));
     const managed=await manager.authorize({...keys,amount:scope.amount,currency:scope.currency,
       basketId:scope.basketId,...payload});
+    // A02: an undetermined provider answer gets one automatic read-only status lookup at once.
+    if(managed.result.outcome==='unknown'&&managed.source==='provider'){
+      try{return await this.reconcile(intentId,customerId,keys.operationId);}catch{/* settle as unknown */}
+    }
     return this.settle(scope,'authorize',managed);
+  }
+
+  /** C06: the newest additional-cost direct charge attempt (attempt 1 = historical 'customer-authorized' key). */
+  private async latestDirectChargeAttempt(scope:IyzicoStage12Scope){
+    const store=this.repository.store(scope);
+    let latest:{attempt:number;record:IyzicoOperationRecord}|undefined;
+    for(let attempt=1;attempt<=MAX_ADDITIONAL_PAYMENT_ATTEMPTS;attempt++){
+      const record=await store.get(
+        stage12IyzicoOperationKeys(scope,'direct_charge',directChargeDiscriminator(attempt)).operationId);
+      if(!record)return latest;
+      latest={attempt,record};
+    }
+    return latest;
+  }
+
+  /** The newest initial PRE_AUTH attempt recorded for this intent (attempt 1 = historical 'initial' key). */
+  private async latestAuthorizeAttempt(scope:IyzicoStage12Scope){
+    const store=this.repository.store(scope);
+    let latest:{attempt:number;record:IyzicoOperationRecord}|undefined;
+    for(let attempt=1;attempt<=MAX_AUTHORIZE_ATTEMPT_SCAN;attempt++){
+      const record=await store.get(
+        stage12IyzicoOperationKeys(scope,'authorize',initialAuthorizeDiscriminator(attempt)).operationId);
+      if(!record)return latest;
+      latest={attempt,record};
+    }
+    throw new Error('iyzico_authorize_attempt_scan_limit');
   }
 
   async directCharge(
@@ -143,11 +206,22 @@ export class IyzicoStage12Server {
     const scope=await this.context(intentId,customerId);
     if(scope.purpose!=='additional'||!this.repository.authorizeAdditionalPayment)
       throw new Error('t143_direct_charge_scope_required');
-    const keys=stage12IyzicoOperationKeys(scope,'direct_charge','customer-authorized');
     // T145: a repeated attempt first settles the earlier charge's definite state; it never
     // starts a second charge while that state is unknown.
-    if(await this.repository.store(scope).get(keys.operationId))
-      return this.reconcileDirectCharge(intentId,customerId);
+    // T154 G1 / C06: after a verified, settled decline a new attempt (own identifiers) may follow, at most three
+    // in total. The database counts attempts from the immutable journal and refuses anything beyond.
+    let attempt=1;
+    const latest=await this.latestDirectChargeAttempt(scope);
+    if(latest){
+      const signedDecline=latest.record.state==='declined'&&latest.record.result?.signatureVerified===true;
+      if(!signedDecline)return this.reconcileDirectCharge(intentId,customerId);
+      // Idempotent settlement of the decline (apply + outcome record, no provider call) before opening another.
+      await this.reconcileDirectCharge(intentId,customerId);
+      if(latest.attempt>=MAX_ADDITIONAL_PAYMENT_ATTEMPTS)
+        throw new IyzicoAttemptsExhaustedError(ADDITIONAL_PAYMENT_EXHAUSTED_MESSAGE);
+      attempt=latest.attempt+1;
+    }
+    const keys=stage12IyzicoOperationKeys(scope,'direct_charge',directChargeDiscriminator(attempt));
     await this.repository.authorizeAdditionalPayment(intentId,customerId,keys.operationId);
     const manager=new IyzicoOperationManager(this.adapter,this.repository.store(scope));
     const managed=await manager.directCharge({...keys,amount:scope.amount,currency:scope.currency,
@@ -241,7 +315,9 @@ export class IyzicoStage12Server {
 
   async reconcileAuthorization(intentId:string,customerId:string):Promise<IyzicoStage12Outcome>{
     const scope=await this.context(intentId,customerId);
-    const operationId=stage12IyzicoOperationKeys(scope,'authorize','initial').operationId;
+    const latest=await this.latestAuthorizeAttempt(scope);
+    const operationId=latest?.record.operationId??
+      stage12IyzicoOperationKeys(scope,'authorize',initialAuthorizeDiscriminator(1)).operationId;
     return this.reconcile(intentId,customerId,operationId);
   }
 
@@ -278,7 +354,9 @@ export class IyzicoStage12Server {
   async reconcileDirectCharge(intentId:string,customerId:string):Promise<IyzicoStage12Outcome>{
     const scope=await this.context(intentId,customerId);
     if(scope.purpose!=='additional')throw new Error('t143_direct_charge_scope_required');
-    const operationId=stage12IyzicoOperationKeys(scope,'direct_charge','customer-authorized').operationId;
+    const latest=await this.latestDirectChargeAttempt(scope);
+    const operationId=latest?.record.operationId??
+      stage12IyzicoOperationKeys(scope,'direct_charge',directChargeDiscriminator(1)).operationId;
     const record=await this.repository.store(scope).get(operationId);
     // The store is scoped to this intent/customer; the id is derived from that scope.
     if(!record||record.operation!=='direct_charge'||record.operationId!==operationId)

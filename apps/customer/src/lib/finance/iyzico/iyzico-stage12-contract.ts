@@ -75,3 +75,8 @@ export function stage12IyzicoOperationKeys(
     conversationId:`hp-${operation}-${digest.slice(32)}`,
   });
 }
+
+/** T154 G1 / C06: the three additional-payment attempts are used (HTTP 409, customer-facing message). */
+export class IyzicoAttemptsExhaustedError extends Error {
+  readonly code='additional_payment_attempts_exhausted';
+}
