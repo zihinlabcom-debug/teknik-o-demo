@@ -16,14 +16,17 @@ const at=(v:string|null)=>v?new Date(v).toLocaleString('tr-TR'):'—';
 function AssignmentCard({a}:{a:PayoutAssignmentRow}){
   const live=['planned','updating','updated','verified','approving'].includes(a.state);
   return <article className={`border-b border-slate-100 py-4 text-sm ${a.attention?'bg-amber-50':''}`}>
-    <p className="font-bold">Talep {a.serviceRequestId.slice(0,8)} · {a.purpose==='additional'?'Ek maliyet':'Hizmet'} · {STATE_LABELS[a.state]??a.state} · rev {a.revision}</p>
-    <p className="mt-1">Usta: {a.technicianName??a.technicianId.slice(0,8)} · Ödenen {tl(a.paidMinor)} · Usta {tl(a.technicianMinor)} · HizmetPey {tl(a.platformMinor)} · iyzico ücreti {a.ledgerPosted?tl(a.feeMinor):'—'}</p>
+    <p className="font-bold">Talep {a.serviceRequestId.slice(0,8)} · {a.purpose==='additional'?'Ek maliyet':'Hizmet'} · {a.refund?'İade kaydı mevcut':STATE_LABELS[a.state]??a.state} · rev {a.revision}</p>
+    <p className="mt-1">Usta: {a.technicianName??a.technicianId.slice(0,8)} · {a.refund?'İlk dağıtım planı':'Ödenen'} {tl(a.paidMinor)} · Usta {tl(a.technicianMinor)} · HizmetPey {tl(a.platformMinor)} · iyzico ücreti {a.ledgerPosted?tl(a.feeMinor):'—'}</p>
+    {a.refund&&<p className="font-bold">Net müşteri ödemesi {tl(a.refund.net)} · {a.refund.tech===null?'Pay incelemesi sürüyor':
+      a.refund.transferred?'Aktarım sonrası iadeyi HizmetPey karşıladı':
+      'İade sonrası usta '+tl(a.refund.tech)+' · HizmetPey '+tl(a.refund.platform)}</p>}
     <p className="mt-1 text-slate-600">Hizmet tamamlandı: {at(a.serviceCompletedAt)} · En erken onay: {at(a.approveNotBefore)} · Sonraki deneme: {at(a.nextAttemptAt)} · Deneme: {a.attemptCount}</p>
     {a.approvedAt&&<p className="mt-1 text-emerald-700">iyzico onay zamanı: {at(a.approvedAt)} (banka transferi iyzico&apos;nun hesap kesimidir)</p>}
     {(a.blockCode||a.lastErrorCode)&&<p className="mt-1 font-semibold text-red-700">Kod: {a.blockCode??a.lastErrorCode}</p>}
     {a.unresolvedMutations>0&&<p className="mt-1 font-semibold text-amber-800">Sonucu belirsiz {a.unresolvedMutations} iyzico işlemi var; imzalı sorgu sonucu beklenmeden müdahale edilemez.</p>}
-    {live&&!a.leased&&<PayoutAdminAction action="retry_now" targetId={a.id}/>}
-    {['blocked','failed'].includes(a.state)&&a.unresolvedMutations===0&&a.itemProviderStatus!==2&&<PayoutAdminAction action="release_for_replan" targetId={a.id}/>}
+    {!a.refund&&live&&!a.leased&&<PayoutAdminAction action="retry_now" targetId={a.id}/>}
+    {!a.refund&&['blocked','failed'].includes(a.state)&&a.unresolvedMutations===0&&a.itemProviderStatus!==2&&<PayoutAdminAction action="release_for_replan" targetId={a.id}/>}
   </article>;
 }
 

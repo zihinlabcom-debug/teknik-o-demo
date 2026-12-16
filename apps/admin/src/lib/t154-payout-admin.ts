@@ -12,7 +12,7 @@ export const PAYOUT_ADMIN_ACTIONS:readonly PayoutAdminAction[]=Object.freeze(['r
 export type PayoutHealth={overdue:number;highAttempts:number;staleInFlight:number;unresolvedMutations:number;blocked:number;
   failed:number;openMarketplaceIssues:number;registrationStuck:number;failedRunsLastHour:number;staleEnqueued:number;
   lastWorkerRunAt:string|null;cronInstalled:boolean;runtimeReady:boolean};
-export type PayoutAssignmentRow={id:string;state:string;purpose:string;serviceRequestId:string;revision:number;technicianId:string;
+export type PayoutAssignmentRow={refund?:{net:number;tech:number|null;platform:number|null;transferred:boolean};id:string;state:string;purpose:string;serviceRequestId:string;revision:number;technicianId:string;
   technicianName:string|null;paidMinor:number;technicianMinor:number;platformMinor:number;feeMinor:number|null;ledgerPosted:boolean;
   serviceCompletedAt:string;approveNotBefore:string;approvedAt:string|null;nextAttemptAt:string;attemptCount:number;
   lastErrorCode:string|null;blockCode:string|null;leased:boolean;itemProviderStatus:number|null;unresolvedMutations:number;attention:boolean};
@@ -28,7 +28,24 @@ export type PayoutOverview={health:PayoutHealth;assignments:PayoutAssignmentRow[
 
 export async function adminPayoutOverview():Promise<PayoutOverview>{
   const a=await requireRole('admin');
-  return await t100Rpc(adminSupabase(),'t154_admin_payout_overview',{p_admin_id:a.id,p_limit:100}) as PayoutOverview;
+  const db=adminSupabase();
+  const summary=await t100Rpc(db,'t154_admin_payout_overview',{p_admin_id:a.id,p_limit:100}) as PayoutOverview;
+  if(!summary.assignments.length)return summary;
+  const decisions=await db.from('t154_refund_decisions').select('id,assignment_id')
+    .in('assignment_id',summary.assignments.map(x=>x.id)).gt('amount_minor',0).order('created_at',{ascending:false});
+  if(decisions.error)throw Error('refund_lookup_failed');
+  const latest=new Map<string,string>();
+  for(const d of decisions.data)if(!latest.has(d.assignment_id))latest.set(d.assignment_id,d.id);
+  if(!latest.size)return summary;
+  const statuses=await db.from('t154_refund_status').select('id,state,customer_net_minor,technician_minor,platform_minor,transfer_state')
+    .in('id',Array.from(latest.values()));
+  if(statuses.error||statuses.data.length!==latest.size)throw Error('refund_status_missing');
+  for(const row of summary.assignments){
+    const status=statuses.data.find(s=>s.id===latest.get(row.id));
+    if(status)row.refund={net:status.customer_net_minor,tech:status.technician_minor,platform:status.platform_minor,
+      transferred:status.transfer_state==='transferred'};
+  }
+  return summary;
 }
 
 /** Validates the request body shape before the database re-validates everything. */
