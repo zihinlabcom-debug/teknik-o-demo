@@ -30,10 +30,11 @@ export async function prepareIyzicoJobCompletion(
 
 export async function captureCompletedIyzicoJob(
   db:Db,context:IyzicoCompletionContext,jobId:string,ip:string,
+  claim:Readonly<{amount:string;reservation:string}>,
 ):Promise<IyzicoCaptureStatus>{
   try{
     const server=createIyzicoStage12Server();
-    let outcome=await server.capture(context.intentId,context.customerId,{jobId,ip});
+    let outcome=await server.capture(context.intentId,context.customerId,{jobId,ip},claim.amount,claim.reservation);
     if(outcome.result.outcome==='unknown'&&outcome.reconciliationRequired){
       try{outcome=await server.reconcile(context.intentId,context.customerId,outcome.result.operationId);}
       catch{/* Provider mutation is never replayed; unresolved state remains manual review. */}

@@ -80,6 +80,7 @@ test('application bridge selects one provider and never trusts browser money',as
   assert.match(authorizeSource,/scope\.amount/);
   assert.doesNotMatch(authorizeSource,/body\.amount|input\.amount/);
   assert.match(completionSource,/server\.capture/);
+  assert.match(completionSource,/server\.capture\(context\.intentId,context\.customerId,\{jobId,ip\},claim\.amount,claim\.reservation\)/);
   assert.match(completionSource,/server\.reconcile/);
   assert.match(completionSource,/outcome\.result\.outcome==='unknown'/);
   assert.match(completionRoute,/completeTechnicianJob\(id,requestIp\(req\)\)/);
