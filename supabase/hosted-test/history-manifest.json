@@ -5,7 +5,7 @@
   "dvrjwsbfircyngjggdxx",
   "ygrvtndujbmeatexjdej"
  ],
- "captured_at": "2026-12-14",
+ "captured_at": "2026-12-16",
  "captured_from": "supabase_migrations.schema_migrations (read-only SELECT via Supabase MCP); md5 of array_to_string(statements, E'\n;\n') verified server-side and locally",
  "rule": "This is the exact applied history of Hosted TEST. A deploy may proceed only if the target history equals this list; new versions are appended here in the same change that applies them.",
  "history": [
@@ -262,6 +262,14 @@
    "md5_statements": "d3b77146325f45c348ef6711fc861388",
    "file": "history/20261219190000_t154_r2_marketplace_adjustments.json",
    "repo_migration": "supabase/migrations/20261219190000_t154_r2_marketplace_adjustments.sql"
+  },
+  {
+   "version": "20261220110000",
+   "name": "t154_f11_capture_reservation",
+   "statements": 1,
+   "md5_statements": "61de00ade857ed5321fa8615a6fe7f5a",
+   "file": "history/20261220110000_t154_f11_capture_reservation.json",
+   "repo_migration": "supabase/migrations/20261220110000_t154_f11_capture_reservation.sql"
   }
  ]
 }
