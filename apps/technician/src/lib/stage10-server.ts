@@ -1,3 +1,4 @@
+import {extraQuote} from './t154-extra';
 import 'server-only';
 import {adminSupabase} from './account-supabase';
 import {requireId,requireRole,failDb} from './operation-guard';
@@ -32,13 +33,15 @@ export async function createTechnicianComplaint(input:{requestId:unknown;descrip
   if(error){await removeUploadedEvidence(uploaded);failStage10Db(error,'Şikâyet başvurusu');}await removeUnlinkedEvidence(uploaded,String(data),'complaint');return {id:data,message:'Şikâyetiniz inceleniyor.'};
 }
 
-export async function createTechnicianAdditionalCost(input:{jobId:unknown;amount:unknown;reason:unknown;idempotencyKey:unknown;files:File[]}){
+export async function createTechnicianAdditionalCost(input:{targetMode?:boolean;jobId:unknown;amount:unknown;reason:unknown;idempotencyKey:unknown;files:File[]}){
   const account=await requireRole('technician');const jobId=text(input.jobId,36,36,'İş numarası');requireId(jobId);
+  if(input.targetMode&&(process.env.NEXT_PUBLIC_T154_EXTRA_TEST!=='true'||process.env.NEXT_PUBLIC_SUPABASE_URL!=='https://ysbaycbflopdmzwfhhnc.supabase.co'||!extraQuote(input.amount)))
+    throw new OperationError('invalid_amount',400,'Test teklifi doğrulanamadı.');
   const amount=Number(input.amount);if(!Number.isFinite(amount)||amount<=0||amount>1000000)throw new OperationError('invalid_amount',400,'Geçerli bir ek maliyet tutarı girin.');
   const reason=text(input.reason,20,1000,'Gerekçe');const idempotencyKey=text(input.idempotencyKey,8,128,'İşlem anahtarı');
   await preflight('additional_cost',account.id,{jobId});
   const uploaded=await uploadCaseEvidence(input.files,account.id,'additional_cost');
-  const {data,error}=await adminSupabase().rpc('stage10_create_additional_cost',{p_job_id:jobId,p_technician_id:account.id,p_amount:amount,p_reason:reason,p_idempotency_key:idempotencyKey,p_evidence:uploaded});
+  const {data,error}=await adminSupabase().rpc(input.targetMode?'t154_test_extra':'stage10_create_additional_cost',{p_job_id:jobId,p_technician_id:account.id,p_amount:amount,p_reason:reason,p_idempotency_key:idempotencyKey,p_evidence:uploaded});
   if(error){await removeUploadedEvidence(uploaded);failStage10Db(error,'Ek maliyet talebi');}await removeUnlinkedEvidence(uploaded,String(data),'additional_cost');return {id:data,status:'pending_admin'};
 }
 
