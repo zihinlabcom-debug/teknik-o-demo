@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {compareSettlement,localDailyStore,dailyTick} from '../../scripts/t154-daily.mjs';
-const payment={transactionId:'t',paymentId:'100',paymentTxId:'10',transactionStatus:2,transactionCurrency:'TRY',paymentPhase:'POST_AUTH',transactionType:'PAYMENT',paidPrice:100,subMerchantPayoutAmount:70,iyzicoCommission:2,iyzicoFee:0.25};
+const payment={transactionId:'t',paymentId:'100',paymentTxId:'10',transactionStatus:2,transactionCurrency:'TRY',paymentPhase:'POST_AUTH',transactionType:'PAYMENT',paidPrice:100,subMerchantPrice:70,subMerchantPayoutAmount:70,iyzicoCommission:2,iyzicoFee:0.25};
 const row={transactionStatus:'PAYMENT',paymentTxId:'10',settlementReferenceCode:'ref-test-10',settlementDate:'2026-12-12',settlementPriceTRY:100,subMerchantPayout:70};
 const read=async()=>({verified:true,body:{status:'success',transactions:[payment],currentPage:1,totalPageCount:1}});
 const file=async()=>({verified:true,rows:[row]});

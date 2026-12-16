@@ -84,8 +84,17 @@ test('D10/C01 screens bind server actions, scoped price, fee and evidence fields
 });
 const day='2026-12-12',txn={transactionId:'t1',paymentId:'1',paymentTxId:'a',transactionStatus:2,transactionCurrency:'TRY',paymentPhase:'POST_AUTH',transactionType:'PAYMENT',paidPrice:100,iyzicoCommission:'2.00',iyzicoFee:'0.10',subMerchantPayoutAmount:70};
 const receipt=(r=txn,page=1,total=1)=>({verified:true,body:{transactions:[r],status:'success',currentPage:page,totalPageCount:total}});
+test('G3 E13 seller fees cannot become platform revenue',async()=>{
+ const extra={...txn,paymentPhase:'AUTH',paidPrice:1500,subMerchantPayoutAmount:1447.4,iyzicoCommission:52.35,iyzicoFee:0.25};
+ const [unknown]=await readDaily(day,async()=>receipt(extra));
+ assert.equal(unknown.commissionMinor,undefined);
+ const [known]=await readDaily(day,async()=>receipt({...extra,subMerchantPrice:1500}));
+ assert.equal(known.commissionMinor,0);
+ assert.equal(known.feeMinor,5260);
+ assert.equal(known.payoutMinor,144740);
+});
 test('E13 authenticated pagination, no PII or inferred bank movement',async()=>{
- const rows=await readDaily(day,async(path,q)=>receipt(q.page===1?{...txn,buyerEmail:'private'}:{...txn,transactionId:'t2',transactionType:'REFUND',paidPrice:10},q.page,2));
+ const rows=await readDaily(day,async(path,q)=>receipt(q.page===1?{...txn,buyerEmail:'private'}:{...txn,transactionId:'t2',transactionType:'REFUND',price:10,paidPrice:10},q.page,2));
  assert.equal(rows[0].feeMinor,210);assert.equal(rows[1].operation,'refund');
  assert.ok(!JSON.stringify(rows).includes('private'));
  assert.deepEqual(compareDaily(rows,rows).map(r=>r.code),['settlement_required']);
@@ -102,4 +111,14 @@ test('E13 differences and daily retries never move money',async()=>{
  for(const key of ['amount','feeMinor','commissionMinor','payoutMinor','approved'])assert.ok(runs.get(day).differences.some(d=>d.code===key));
  let delay;const stop=scheduleLocal({clock:()=>date,arm:(_,ms)=>{delay=ms;},run:()=>assert.fail()});
  assert.equal(delay,22*3600000);stop();
+});
+
+test('G3 E13 refund amount comes from price and absent status stays unresolved',async()=>{
+ const refund={...txn,transactionType:'REFUND',transactionStatus:undefined,price:2000,paidPrice:10000};
+ const rows=await readDaily(day,async()=>receipt(refund));
+ assert.equal(rows[0].amountMinor,200000);
+ assert.deepEqual(compareDaily(rows,rows).map(d=>d.code),['reversal_status_unverified']);
+ for(const price of [undefined,0,10001])await assert.rejects(readDaily(day,async()=>receipt({...refund,price})));
+ await assert.rejects(readDaily(day,async()=>receipt({...refund,transactionStatus:0})));
+ await assert.rejects(readDaily(day,async()=>({...receipt(refund),verified:false})));
 });

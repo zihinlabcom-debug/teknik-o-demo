@@ -24,20 +24,30 @@ export async function readDaily(day,readVerifiedPage){
    const key=[id(t.transactionType),id(t.transactionId),id(t.paymentTxId)].join('/');
    if(seen.has(key))throw Error('duplicate_provider_row');
    seen.add(key);
-   if(t.transactionCurrency!=='TRY'||![1,2].includes(t.transactionStatus))throw Error('unverified_transaction');
+   const reversal=t.transactionType==='REFUND'||t.transactionType==='CANCEL';
+   const statusMissing=reversal&&t.transactionStatus===undefined;
+   if(t.transactionCurrency!=='TRY'||(!statusMissing&&![1,2].includes(t.transactionStatus)))throw Error('unverified_transaction');
    const operation=({CANCEL:'cancel',REFUND:'refund',PAYMENT:({PRE_AUTH:'authorize',POST_AUTH:'capture',AUTH:'direct_charge'})[t.paymentPhase]})[t.transactionType];
    if(typeof operation!=='string')throw Error('unsupported_operation');
-   const row={paymentId:id(t.paymentId),item:id(t.paymentTxId),operation,amountMinor:minor(t.paidPrice),reference:key};
+   const row={paymentId:id(t.paymentId),item:id(t.paymentTxId),operation,amountMinor:minor(reversal?t.price:t.paidPrice),reference:key};
+   if(reversal&&(row.amountMinor<=0||row.amountMinor>minor(t.paidPrice)))throw Error('invalid_reversal_amount');
+   if(statusMissing)row.statusUnresolved=true;
    if(t.transactionType==='PAYMENT'){
     row.approved=t.transactionStatus===2;
     // Do not infer a transfer from an approval. Compare the declared allocation only.
     if(t.subMerchantPayoutAmount!=null){
      row.payoutMinor=minor(t.subMerchantPayoutAmount);
-     if(row.payoutMinor<=row.amountMinor)row.commissionMinor=row.amountMinor-row.payoutMinor;
+     // A seller's net payout may already exclude provider fees. Only a separately
+     // evidenced gross seller price can establish the platform share.
+     if(t.subMerchantPrice!=null&&operation!=='authorize'){
+      const gross=minor(t.subMerchantPrice);
+      if(gross>row.amountMinor)throw Error('invalid_seller_share');
+      row.commissionMinor=row.amountMinor-gross;
+     }
     }
     if(t.iyzicoCommission!=null&&t.iyzicoFee!=null){
      try{row.feeMinor=minor(t.iyzicoCommission)+minor(t.iyzicoFee);}catch{row.feeUnresolved=true;}
-    }
+    }else if(operation!=='authorize')row.feeUnresolved=true;
    }
    rows.push(row);
   }
@@ -64,12 +74,19 @@ export function compareDaily(local,provider){
   if(left.length!==right.length)issue('count');
   const amounts=rows=>rows.map(r=>r.amountMinor).sort((x,y)=>x-y).join(',');
   if(amounts(left)!==amounts(right))issue('amount');
-  if(left.length!==1||right.length!==1)continue;
+  if(left.length!==1||right.length!==1){
+   if(right.some(r=>r.statusUnresolved))issue('reversal_status_unverified');
+   const refs=rs=>rs.map(r=>JSON.stringify([r.reference,r.amountMinor])).sort().join('|');
+   if([...left,...right].some(r=>!r.reference)||refs(left)!==refs(right))issue('reference_review');
+   continue;
+  }
   const l=left[0],r=right[0];
   for(const field of ['approved','payoutMinor','feeMinor','commissionMinor','transferredMinor']){
    if(l[field]!==r[field]||r[field]===null)issue(field);
   }
+  if(l.reference&&r.reference&&l.reference!==r.reference)issue('reference_review');
   if(r.feeUnresolved)issue('fee_precision');
+  if(r.statusUnresolved)issue('reversal_status_unverified');
   if(r.approved&&r.transferredMinor==null)issue('settlement_required');
  }
  return findings;
@@ -79,7 +96,7 @@ export function compareDaily(local,provider){
 // Never infer a transfer from afterSettlement, a date, or a payout instruction.
 export function compareSettlement(rows,file){
  if(file?.verified!==true||!Array.isArray(file.rows))throw Error('unverified_settlement');
- const findings=[],seen=new Set();
+ const findings=[],seen=new Set(),matched=new Set();
  for(const s of file.rows){
   const item=id(s.paymentTxId),ref=id(s.settlementReferenceCode);
   const key=JSON.stringify([item,ref,s.transactionStatus]);
@@ -90,13 +107,23 @@ export function compareSettlement(rows,file){
    s.transactionStatus==='REFUND'?r.operation==='refund':s.transactionStatus==='CANCEL'&&r.operation==='cancel'));
   if(candidates.length!==1){findings.push({key,code:'settlement_unmatched'});continue;}
   const row=candidates[0];
+  if(matched.has(row))findings.push({key,code:'multiple_settlements_review'});
+  matched.add(row);
+  if(s.transactionStatus!=='PAYMENT'){
+   if(s.settlementPriceTRY==null||minor(s.settlementPriceTRY)!==row.amountMinor)
+    findings.push({key,code:'reversal_settlement_review'});
+  }
   if(s.transactionStatus==='PAYMENT'&&minor(s.subMerchantPayout)!==row.payoutMinor)findings.push({key,code:'settlement_payout'});
   if(!s.settlementDate||s.settlementPriceTRY==null)findings.push({key,code:'settlement_incomplete'});
+ }
+ for(const row of rows){
+  if((row.approved||['refund','cancel'].includes(row.operation))&&!matched.has(row))
+   findings.push({key:JSON.stringify([row.paymentId,row.item,row.operation,row.reference]),code:'missing_settlement'});
  }
  return findings;
 }
 export async function dailyTick(now,store,readVerifiedPage,readVerifiedSettlement){
- const day=new Date(now.getTime()-dayMs).toISOString().slice(0,10);
+ const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul'}).format(new Date(now.getTime()-dayMs));
  return store.runDay(day,async()=>{
   const local=await store.snapshot(day);
   const provider=await readDaily(day,readVerifiedPage);
@@ -108,13 +135,13 @@ export async function dailyTick(now,store,readVerifiedPage,readVerifiedSettlemen
 }
 
 // Inject a transaction-scoped, parameterized SQL client on the isolated replica.
-// Snapshot and write use UTC boundaries. Line-item identifiers come from the item journal.
+// Snapshot and write use Europe/Istanbul boundaries. Line-item identifiers come from the item journal.
 export function localDailyStore(client){
  return {
   async runDay(day,fn){
    await client.query('begin');
    try{
-    await client.query("set local time zone 'UTC'");
+    await client.query("set local time zone 'Europe/Istanbul'");
     await client.query('select pg_advisory_xact_lock(hashtextextended($1,154))',[day]);
     const value=await fn();await client.query('commit');return value;
    }catch(e){await client.query('rollback');throw e;}
