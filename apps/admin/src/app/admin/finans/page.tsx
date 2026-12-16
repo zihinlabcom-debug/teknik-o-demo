@@ -2,6 +2,7 @@ import {redirect} from 'next/navigation';
 import Link from 'next/link';
 import {adminSupabase} from '@/lib/account-supabase';
 import {financeCommand} from '@/lib/t154-finance-input';
+import {G3Review} from '@/components/g3-review';
 import {requireRole} from '../../../../../../src/lib/operation-guard';
 
 async function decide(form:FormData){
@@ -26,12 +27,13 @@ export default async function Finance({searchParams}:{searchParams:Promise<{resu
  db.from('t154_marketplace_adjustments').select('*').order('created_at',{ascending:false}),
  db.from('finance_reconciliation_runs').select('run_day,summary').order('run_day',{ascending:false}).limit(30),
  db.from('t154_refund_decisions').select('*').order('created_at',{ascending:false}),
- db.from('finance_reconciliation_issues').select('intent_id,code').eq('status','open'),
+ db.from('finance_reconciliation_issues').select('id,intent_id,code,created_at').eq('status','open'),
  db.from('t154_refund_claims').select('decision_id')]);
  if([cases,journal,runs,decisions,issues,claims].some(r=>r.error))return <p role="alert">Finans kayıtları alınamadı. Şemayı kontrol edin.</p>;
  const {result}=await searchParams;
  return <main className="grid gap-5 break-words [&_section]:rounded-xl [&_section]:bg-white [&_section]:p-5 [&_form]:grid [&_form]:gap-2 [&_input]:border [&_input]:p-2 [&_textarea]:border [&_textarea]:p-2 [&_button]:rounded-lg [&_button]:bg-slate-900 [&_button]:p-2 [&_button]:text-white [&_h2]:font-bold">
  <h1 className="text-2xl font-bold">Finans · Banka İtirazları</h1>
+ <G3Review issues={issues.data??[]} now={Date.now()}/>
  {result&&<p role="status">{result==='ok'?'Kayıt işlendi.':'İşlem doğrulanamadı. Yeniden göndermeden kayıtları kontrol edin.'}</p>}
  <section><h2>Yeni banka itirazı</h2><form action={decide}>{payment}<input name="reference" required placeholder="Banka referansı"/>
  <label>Son savunma zamanı (Türkiye) <input name="deadline" type="datetime-local" required/></label>{note}<button name="action" value="open">İtiraz kaydet</button></form></section>

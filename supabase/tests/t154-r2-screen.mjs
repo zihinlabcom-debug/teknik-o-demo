@@ -19,6 +19,16 @@ const db={
 const mocks={'next/navigation':{redirect:path=>{throw Error(path)}},'next/link':{default:'a',__esModule:true},
  '@/lib/t154-finance-input':{financeCommand},'@/lib/account-supabase':{adminSupabase:()=>db},
  '../../../../../../src/lib/operation-guard':{requireRole:async expected=>{if(expected!==role)throw Error('denied');return {role,id:admin};}}};
+const queue={};
+new Function('exports','require',ts.transpileModule(readFileSync('apps/admin/src/components/g3-review.tsx','utf8'),
+ {compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText)(queue,require);
+mocks['@/components/g3-review']=queue;
+const issues=[599999,600000,899999,900000,1].map((ms,n)=>({id:'0000000'+n+'hidden',created_at:new Date(1000000-ms).toISOString(),
+ code:n===4?'marketplace_payout_mismatch':'iyzico_capture_unknown'}));
+const rendered=renderToStaticMarkup(queue.G3Review({issues,now:1000000}));
+assert.doesNotMatch(rendered,/hidden|00000000|button/);
+assert.equal(rendered.match(/>Kritik</g)?.length,2);
+assert.equal(rendered.match(/>İnceleme</g)?.length,2);
 const code=readFileSync('apps/admin/src/app/admin/finans/page.tsx','utf8');
 const compiled=ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
 const mod={};
