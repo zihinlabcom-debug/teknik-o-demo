@@ -22,13 +22,13 @@ const time=(v:string)=>new Date(v).toLocaleString('tr-TR',{timeZone:'Europe/Ista
 export default async function Finance({searchParams}:{searchParams:Promise<{result?:string}>}){
  await requireRole('admin');
  const db=adminSupabase();
- const [cases,journal,runs,decisions,issues,claims]=await Promise.all([
+ const [cases,journal,runs,decisions,issues,claims,statuses]=await Promise.all([
  db.from('finance_chargeback_cases').select('*,finance_payment_intents(status,captured_amount,refunded_amount)').order('response_deadline'),
  db.from('t154_marketplace_adjustments').select('*').order('created_at',{ascending:false}),
  db.from('finance_reconciliation_runs').select('run_day,summary').order('run_day',{ascending:false}).limit(30),
  db.from('t154_refund_decisions').select('*').order('created_at',{ascending:false}),
  db.from('finance_reconciliation_issues').select('id,intent_id,code,created_at').eq('status','open'),
- db.from('t154_refund_claims').select('decision_id')]);
+ db.from('t154_refund_claims').select('decision_id'),db.from('t154_refund_status').select('*')]);
  if([cases,journal,runs,decisions,issues,claims].some(r=>r.error))return <p role="alert">Finans kayıtları alınamadı. Şemayı kontrol edin.</p>;
  const {result}=await searchParams;
  return <main className="grid gap-5 break-words [&_section]:rounded-xl [&_section]:bg-white [&_section]:p-5 [&_form]:grid [&_form]:gap-2 [&_input]:border [&_input]:p-2 [&_textarea]:border [&_textarea]:p-2 [&_button]:rounded-lg [&_button]:bg-slate-900 [&_button]:p-2 [&_button]:text-white [&_h2]:font-bold">
@@ -49,10 +49,13 @@ export default async function Finance({searchParams}:{searchParams:Promise<{resu
  {active&&<form action={decide}><input type="hidden" name="case" value={c.id}/>{note}
  <button name="action" value="evidence">Kanıt kaydet</button>
  <button name="action" value="won">Kazanıldı</button><button name="action" value="lost">Kaybedildi</button><button name="action" value="cancelled">İptal edildi</button></form>}</section>})}
- <section><h2>Şikâyet incelemesi · İade kararı</h2><Link className="underline" href="/admin/sikayetler">Şikâyetleri ve kanıtları incele</Link><p>Karar para hareketi başlatmaz. Ret için tutarı 0 girin.</p>
+ <section><h2>Şikâyet incelemesi · İade kararı</h2><Link className="underline" href="/admin/sikayetler">Şikâyetleri ve kanıtları incele</Link><p>İade onayı Sandbox işlemini başlatır. Tam iade için yalnızca kalan tutarı girin. Ret için tutarı 0 girin.</p>
  <form action={decide}><input required name="complaint" placeholder="İncelenen şikâyet kimliği"/>{payment}{note}
- <button name="action" value="refund">İadeyi onayla</button><button name="action" value="reject">İadeyi reddet</button></form>
+ <button name="action" value="refund">Kısmi iadeyi onayla</button>
+ <label>Önceki doğrulanmış iadeler toplamı (TL)<input name="prior" required defaultValue="0"/></label>
+ <button name="action" value="full">Kalan tutarın tamamını iade et</button><button name="action" value="reject">İadeyi reddet</button></form>
  {decisions.data?.map(d=><p key={d.id}>{d.complaint_id} · {d.amount_minor/100} TL · {d.reason} · {d.amount_minor===0?'Ret':journal.data?.some(j=>j.decision_id===d.id)?'Doğrulandı':claims.data?.some(c=>c.decision_id===d.id)?'İnceleme gerekli. Aktarım, iade veya satıcı kesintisi doğrulanmadı. Tekrar göndermeyin.':'Aktarım doğrulaması bekleniyor'}</p>)}</section>
+ <section><h2>İade ve pay kontrolü</h2>{statuses.data?.map(s=><p key={s.id}>{s.id} · {s.state} · Net ödeme {s.customer_net_minor/100} TL · {s.technician_minor==null?'Pay kesinleşmedi':'Usta '+s.technician_minor/100+' TL · Platform '+s.platform_minor/100+' TL'}</p>)}</section>
  <section><h2>Finans hareketleri</h2>{journal.data?.map(d=><p key={d.id}>{time(d.created_at)} · {d.kind} · {d.total_minor/100} TL {d.transfer_state==='transferred'&&'· İade maliyetini HizmetPey karşıladı'}</p>)}</section>
  <section><h2>Günlük mutabakat</h2>{issues.data?.map(i=><p key={i.intent_id+i.code}>{i.intent_id} · {i.code}</p>)}{runs.data?.map(r=><p key={r.run_day}>{r.run_day} · {r.summary.findings} fark · {JSON.stringify(r.summary.byCode)}</p>)}</section></main>;
 }

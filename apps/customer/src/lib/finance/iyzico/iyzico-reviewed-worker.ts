@@ -3,7 +3,7 @@ import {IyzicoClient,IyzicoMarketplaceClient,type IyzicoMarketplaceTransportLike
 import type {IyzicoSandboxConfig} from './iyzico-config-contract';
 import {executeReviewedRefund,type ReviewedPorts} from './iyzico-reviewed-refund';
 
-// No HTTP route or cron. The isolated operator supplies the authenticated transport and
+// The server supplies the authenticated transport and
 // independently verified settlement evidence; neither comes from the administrator form.
 // The database rechecks the current admin and matches the immutable original decision.
 export function reviewedRefundWorker(db:ReviewedPorts['db'],config:IyzicoSandboxConfig,

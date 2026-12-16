@@ -1,5 +1,6 @@
 export const dynamic='force-dynamic';
 
+import {adminSupabase} from '@/lib/account-supabase';
 import {notFound} from 'next/navigation';
 import Link from 'next/link';
 import {LowerPrice} from '@/components/lower-price';
@@ -34,6 +35,10 @@ export default async function ProviderJobDetail({params}:{params:Promise<{id:str
   const canCreateAppointment=d.status==='assigned'&&!activeAppointment&&!d.appointment_scheduling_expired;
   const scheduledCompletionReady=requestMode==='scheduled'&&Boolean(activeAppointment)&&d.scheduled_service_date_reached;
   const canComplete=Boolean(activeAppointment)&&((d.status==='in_progress'&&(requestMode!=='scheduled'||scheduledCompletionReady))||(d.status==='assigned'&&(requestMode==='immediate'||scheduledCompletionReady)));
+  // technicianJobDetail already checked ownership. Never show another job's allocation.
+  const refunds=await adminSupabase().from('t154_refund_status').select('state,technician_minor,transfer_state')
+    .eq('job_id',id).gt('amount_minor',0).order('created_at',{ascending:false}).limit(1);
+  const latest=refunds.data?.[0];
   const timeline:TimelineEvent[]=[
     ...(d.assigned_at?[{at:d.assigned_at,label:'İş atandı',detail:'İş usta hesabınıza atandı.'}]:[]),
     ...d.appointments.map(appointment=>({at:appointment.starts_at,label:'Randevu',detail:statusLabel(appointment.status)})),
@@ -43,6 +48,9 @@ export default async function ProviderJobDetail({params}:{params:Promise<{id:str
   ].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
 
   return <><PanelHeading title="İş detayı" description="Atandığınız işin hizmet, randevu, ücret ve saha adımlarını yönetin."/>
+  {refunds.error?<p>İade durumu doğrulanamadı.</p>:latest&&<p>{latest.state==='booked'
+    ?latest.transfer_state==='transferred'?'Aktarım sonrası iade HizmetPey tarafından karşılandı.':('İade sonrası usta payı '+latest.technician_minor/100+' TL')
+    :'İade incelemesi sürüyor. Hakediş tutarı kesinleşmedi.'}</p>}
     <PanelCard title="Müşteri ve hizmet">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold text-slate-500">İş {d.id.slice(0,8)}</p><p className="mt-1 text-lg font-extrabold text-[#082B4C]">{d.category?.name||'Hizmet'}</p></div><StatusBadge value={d.request?.status==='technician_unavailable'?'cancelled':d.appointment_scheduling_expired?'cancelled':d.status}/></div>
       <dl className="grid grid-cols-2 gap-2">

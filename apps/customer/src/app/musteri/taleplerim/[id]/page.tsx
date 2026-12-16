@@ -18,7 +18,7 @@ export default async function CustomerRequestDetail({params}:{params:Promise<{id
   const db=adminSupabase();
   const [prices,decisions]=await Promise.all([
     db.from('t154_final_price_reports').select('report_version,final_amount,reason').eq('service_request_id',id).maybeSingle(),
-    db.from('t154_refund_decisions').select('id,amount_minor,reason,finance_payment_intents!inner(service_request_id),t154_marketplace_adjustments(id)').eq('finance_payment_intents.service_request_id',id)
+    db.from('t154_refund_status').select('id,amount_minor,state,customer_net_minor').eq('service_request_id',id)
   ]);
   if(prices.error||decisions.error)throw Error('Finans bilgisi doğrulanamadı.');
   const live=prices.data?await db.from('t100_completion_reports').select('job_id').eq('service_request_id',id).eq('report_version',prices.data.report_version).is('voided_at',null).maybeSingle():null;
@@ -42,7 +42,7 @@ export default async function CustomerRequestDetail({params}:{params:Promise<{id
     <PanelCard title="Randevu">{d.appointments.length?d.appointments.map(a=><p key={a.id} className="text-sm">{a.status} — {new Date(a.starts_at).toLocaleString('tr-TR')}</p>):<EmptyPanelState>Henüz randevu yok.</EmptyPanelState>}</PanelCard>
     <PanelCard title="Durum zaman çizelgesi">{d.events.length?d.events.map(e=><p key={e.id} className="text-sm">{new Date(e.occurred_at).toLocaleString('tr-TR')} · {e.event_type}</p>):<EmptyPanelState>Henüz olay kaydı yok.</EmptyPanelState>}</PanelCard>
     {prices.data&&live?.data&&<aside className="rounded-xl bg-emerald-50 p-4"><strong>Nihai hizmet bedeli {prices.data.final_amount} TL</strong><p>{prices.data.reason}</p><p>Ayrı fiyat onayı gerekmez. Hizmetle ilgili sorun bildirebilirsiniz.</p></aside>}
-    {decisions.data?.map(r=><aside key={r.id}>{r.amount_minor===0?'İade talebiniz reddedildi':[r.t154_marketplace_adjustments].flat()[0]?.id?'İadeniz doğrulandı':'İadeniz onaylandı, ödeme kuruluşunun doğrulaması bekleniyor'} · {r.amount_minor/100} TL · {r.reason}</aside>)}
+    {decisions.data?.map(r=><aside key={r.id}>{r.amount_minor===0?'İade talebiniz reddedildi':['booked','allocation_review'].includes(r.state)?'İadeniz doğrulandı':'İadeniz onaylandı, ödeme kuruluşunun doğrulaması bekleniyor'} · {r.amount_minor/100} TL · Net ödeme {r.customer_net_minor/100} TL</aside>)}
     <T100ServiceActions key={JSON.stringify(lifecycle)} role="customer" requestId={id} initialState={lifecycle}/>
   </div></>;
 }

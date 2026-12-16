@@ -14,7 +14,13 @@ export function financeCommand(actor:{id:string;role:string},form:FormData){
  const amount=field('amount').replace(',','.');
  if(!/^\d{1,10}(\.\d{1,2})?$/.test(amount))throw Error('amount');
  const p_intent_id=id('payment');
- if(action==='refund'||action==='reject'){
+ if(action==='refund'||action==='full'){
+  const prior=field('prior').replace(',','.')||'0';
+  if(!/^\d{1,10}(\.\d{1,2})?$/.test(prior)||Number(amount)<=0)throw Error('amount');
+  return {rpc:'t154_decide_reviewed',args:{p_admin_id:actor.id,p_complaint_id:id('complaint'),p_intent_id,
+    p_minor:Math.round(Number(amount)*100),p_prior:Math.round(Number(prior)*100),p_full:action==='full',p_reason:note}};
+ }
+ if(action==='reject'){
   if((action==='reject')!==(Number(amount)===0))throw Error('amount');
   return {rpc:'t154_decide_refund',args:{p_admin_id:actor.id,p_complaint_id:id('complaint'),p_intent_id,p_minor:Math.round(Number(amount)*100),p_reason:note}};
  }

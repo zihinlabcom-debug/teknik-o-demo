@@ -1,0 +1,67 @@
+import type {SupabaseClient} from '@supabase/supabase-js';
+import {parseIyzicoMarketplaceConfig,parseIyzicoSandboxConfig} from './iyzico-config-contract';
+import {IyzicoHttpTransport} from './iyzico-transport';
+import {IyzicoMarketplaceAdapter} from './iyzico-adapter';
+import {IyzicoMarketplaceClient} from './iyzico-client';
+import {reviewedRefundWorker} from './iyzico-reviewed-worker';
+import {reconcileReviewedRefund,readShare,type Instruction,type ReviewedPorts} from './iyzico-reviewed-refund';
+
+// The existing authenticated T100 tick takes at most one explicitly opted-in TEST decision.
+// No arbitrary statement, actor, proof or target can be submitted from the HTTP request.
+export async function runReviewedTick(db:SupabaseClient,env=process.env){
+ if(env.NEXT_PUBLIC_SUPABASE_URL!=='https://ysbaycbflopdmzwfhhnc.supabase.co'||
+   env.STAGE12_IYZICO_SANDBOX_ENABLED!=='true'||env.T100_IYZICO_EXECUTION_ENABLED!=='true'||
+   env.IYZICO_MARKETPLACE_ENABLED!=='true'||env.T100_SIMULATION_ONLY==='true')return 'disabled';
+ const next=await db.rpc('t154_review_step',{p_step:'next'});
+ if(next.error)return 'unavailable';
+ if(!next.data)return 'idle';
+ const {decision,admin}=next.data;
+ const config=parseIyzicoSandboxConfig(env),marketplace=parseIyzicoMarketplaceConfig(env);
+ const transport=new IyzicoHttpTransport(config,fetch,undefined,marketplace);
+ const market=new IyzicoMarketplaceAdapter(config,marketplace,new IyzicoMarketplaceClient(transport));
+ let instruction:Instruction|undefined;
+ const step=async(p_step:string,p_input:Record<string,unknown>={})=>{
+  const r=await db.rpc('t154_review_step',{p_step,p_admin:admin,p_decision:decision,p_input});
+  if(r.error)throw Error('review_step_failed');
+  return r.data;
+ };
+ const port:ReviewedPorts['db']={async query(statement,args){
+  if(statement.startsWith('select exists('))return {rows:[{enabled:await step('runtime')}]};
+  if(statement.includes('t154_refund_instruction(')){
+   instruction=await step('open');
+   return {rows:[{instruction}]};
+  }
+  if(statement.includes('t154_claim_reviewed('))return {rows:[{claim:await step('claim')}]};
+  if(statement.includes('t154_apply_reviewed(')){
+   const proof=JSON.parse(String(args[3]));
+   const input={token:args[1],proof:{provider:proof.provider,operation:proof.operation,operationId:proof.operationId,
+    conversationId:proof.conversationId,signatureVerified:proof.signatureVerified,outcome:proof.outcome,
+    paymentId:proof.paymentId,paymentTransactionId:proof.paymentTransactionId,money:proof.money}};
+   try{await step('apply',input)}catch{await step('apply',input)} // only the signed DB receipt, never the provider call
+   return {rows:[]};
+  }
+  if(statement.includes('t154_book_refund('))return {rows:[{journal:await step('book',{
+   operation:args[1],transfer:args[2],deduction:args[3],reference:args[4],remaining:args[5],item:instruction?.paymentTransactionId})}]};
+  throw Error('unsupported_step');
+ }};
+ const evidence:ReviewedPorts['evidence']=async(paymentTransactionId,operationId,phase)=>{
+  const i=instruction;
+  if(!i||i.approved||i.paymentTransactionId!==paymentTransactionId||operationId!==i.operationId||
+    i.originalMinor===undefined||i.targetMinor===null)throw Error('transfer_review');
+  const row=await readShare(i,market,'verify-'+phase);
+  const expected=BigInt(phase==='before'?i.originalMinor-i.priorMinor:i.targetMinor);
+  // An additional deduction, missing allocation, approval or stale gross must stay on hold.
+  if(row.subMerchantPriceMinor!==expected||row.subMerchantPayoutMinor!==expected)throw Error('allocation_review');
+  return {paymentTransactionId,operationId,verified:true,transfer:'not_approved',reference:operationId+'-verify-'+phase,
+   remainingShareMinor:Number(expected),sellerDeductionMinor:0};
+ };
+ if(next.data.recover===true){
+  const original:Instruction=await step('observe');
+  instruction=original;
+  // A detail response alone never proves a customer refund. Booking also requires
+  // the signed matching refund operation and applied customer ledger in PostgreSQL.
+  return (await reconcileReviewedRefund(original,{db:port,evidence},'not_approved')).state;
+ }
+ const run=reviewedRefundWorker(port,config,transport,evidence);
+ return (await run({id:admin,role:'admin'},decision,'127.0.0.1')).state;
+}

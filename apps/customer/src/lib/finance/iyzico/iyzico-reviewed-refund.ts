@@ -3,9 +3,9 @@ import type {PayoutProviderPort} from '../marketplace/payout-service';
 import {canonicalTryAmount} from './iyzico-money';
 
 type Transfer='transferred'|'confirmed_unpaid'|'not_approved';
-type Instruction={
+export type Instruction={
  refundKey:string;intentId:string;customerId:string;operationId:string;amountMinor:number;
- paymentId:string;paymentTransactionId:string;approved:boolean;priorMinor:number;
+ paymentId:string;paymentTransactionId:string;approved:boolean;priorMinor:number;originalMinor?:number;
  targetMinor:number|null;full:boolean;targetKey:string;basketId:string;capturedMinor:number;authorizedMinor:number;
 };
 type Evidence={
@@ -28,7 +28,7 @@ function keys(i:Instruction,step:string){
  const key=i.operationId+'-'+step;
  return {operationId:key,conversationId:key,businessOperationKey:key};
 }
-async function readShare(i:Instruction,market:Ports['market'],step:string){
+export async function readShare(i:Instruction,market:Ports['market'],step:string){
  const request=keys(i,step);
  const r=await market.itemRetrieve({...request,paymentId:i.paymentId,basketId:i.basketId,
   authorizationAmount:amount(i.authorizedMinor),capturedAmount:amount(i.capturedMinor)});
@@ -39,12 +39,13 @@ async function readShare(i:Instruction,market:Ports['market'],step:string){
  return items[0];
 }
 async function prepareShare(i:Instruction,market:Ports['market']){
- if(!i.targetKey||!i.basketId||i.targetMinor===null||i.targetMinor<=0||i.priorMinor!==0)throw Error('manual_allocation_required');
+ if(!i.targetKey||!i.basketId||i.targetMinor===null||i.targetMinor<0||(i.priorMinor!==0&&i.originalMinor===undefined))throw Error('manual_allocation_required');
  const target=BigInt(i.targetMinor);
  const matches=(item:Awaited<ReturnType<typeof readShare>>)=>item.subMerchantPriceMinor===target&&item.subMerchantPayoutMinor===target;
  const current=await readShare(i,market,'before');
  if(matches(current))return;
- if(i.approved||current.subMerchantPriceMinor!==target+BigInt(i.amountMinor))throw Error('unexpected_share');
+ if(i.approved||current.subMerchantPriceMinor!==target+BigInt(i.amountMinor)||current.subMerchantPayoutMinor!==current.subMerchantPriceMinor)throw Error('unexpected_share');
+ if(target===BigInt(0))return; // No speculative zero-price mutation. Require exact post-refund evidence.
  const update=keys(i,'update');
  const response=await market.itemUpdate({...update,paymentTransactionId:i.paymentTransactionId,subMerchantKey:i.targetKey,subMerchantPrice:amount(i.targetMinor)});
  if(response.operationId!==update.operationId||response.paymentTransactionId!==i.paymentTransactionId||
@@ -52,7 +53,7 @@ async function prepareShare(i:Instruction,market:Ports['market']){
 }
 const review={state:'review'} as const;
 
-// Operator-only local composition. The claim is committed before any external effect.
+// Server-only composition. The claim is committed before any external effect.
 // The client is a dedicated, autocommit worker connection, never a browser client.
 export async function executeReviewedRefund(actor:{id:string;role:string},decisionId:string,ip:string,port:Ports){
  if(actor.role!=='admin')throw Error('forbidden');
@@ -66,11 +67,14 @@ export async function executeReviewedRefund(actor:{id:string;role:string},decisi
      i.priorMinor<0||i.priorMinor>=i.capturedMinor)return review;
   const remaining=i.capturedMinor-i.priorMinor;
   if(i.amountMinor>remaining||i.full!==(i.amountMinor===remaining))return review;
+  if(!i.full&&i.originalMinor!==undefined&&(!Number.isSafeInteger(i.originalMinor)||i.amountMinor>i.originalMinor-i.priorMinor||
+    i.targetMinor!==i.originalMinor-i.priorMinor-i.amountMinor))return review;
   const before=await port.evidence(i.paymentTransactionId,i.operationId,'before');
   if(!validEvidence(i,before)||before.transfer==='unknown'||i.approved===(before.transfer==='not_approved'))return review;
-  if(before.transfer!=='transferred'&&!i.full)await prepareShare(i,port.market);
   const claim=(await port.db.query('select t100_private.t154_claim_reviewed($1,$2) claim',[actor.id,decisionId])).rows[0]?.claim as {kind:string;claimToken:string};
   if(claim?.kind!=='claimed'||!claim.claimToken)return review;
+  // This committed, non-replayable claim also owns any preceding item mutation.
+  if(before.transfer!=='transferred'&&!i.full)await prepareShare(i,port.market);
   const r=await port.provider.refund({operationId:i.operationId,conversationId:i.operationId,businessOperationKey:'refund:'+decisionId,
     paymentId:i.paymentId,paymentTransactionId:i.paymentTransactionId,amount:payment,currency:'TRY',ip,reason:'BUYER_REQUEST'});
   if(r.signatureVerified!==true||r.operation!=='refund'||r.operationId!==i.operationId||r.provider!=='iyzico')return review;
