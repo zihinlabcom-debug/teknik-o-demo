@@ -1,17 +1,37 @@
 'use client';
-import {useState} from 'react';import {useRouter} from 'next/navigation';
+import {useState,useRef,useEffect} from 'react';import {ActiveTime,waitMode} from '../lib/finance/iyzico/g3-wait';import {useRouter} from 'next/navigation';
 type Phase='ready'|'working'|'distributed'|'declined'|'review'|'secured'|'exhausted';
 // T154 G1 / A02: a verified bank decline keeps the card form open for a new attempt (same or another card).
 const DECLINED_MESSAGE='Kartınız banka tarafından reddedildi; ödeme alınmadı. Aynı kartla yeniden deneyebilir veya farklı bir kart kullanabilirsiniz.';
 const ADDITIONAL_DECLINED_MESSAGE='Ek ödemeniz banka tarafından reddedildi; ödeme alınmadı. Aynı veya farklı bir kartla yeniden deneyebilirsiniz (toplam 3 deneme hakkı).';
 type Result={outcome?:string;coreApplied?:boolean;distributionStarted?:boolean;reconciliationRequired?:boolean;error?:string};
-export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialReview=false}:{intentId:string;purpose?:'initial'|'additional';initialReview?:boolean}){
+export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialReview=false,threeDSActive=false}:{intentId:string;purpose?:'initial'|'additional';initialReview?:boolean;threeDSActive?:boolean}){
   const router=useRouter();
   const [phase,setPhase]=useState<Phase>(initialReview?'review':'ready'),[message,setMessage]=useState<string|null>(null);
   const [card,setCard]=useState({cardHolderName:'',cardNumber:'',expireMonth:'',expireYear:'',cvc:''});
+  const clock=useRef<ActiveTime|null>(null),inflight=useRef(false);
+  const [canLeave,setLeave]=useState(false);
+  const leave=()=>{setPhase('review');setMessage('Ödeme doğrulanıyor');setLeave(false)};
+  useEffect(()=>{
+    if(phase!=='working')return;
+    const timer=clock.current??new ActiveTime(performance.now());
+    clock.current=timer;
+    timer.pause(threeDSActive,performance.now());
+    const interval=setInterval(()=>{
+      const mode=waitMode(timer.elapsed(performance.now()));
+      if(mode==='review')leave();
+      else setLeave(mode==='leave'&&!threeDSActive);
+    },100);
+    return ()=>clearInterval(interval);
+  },[phase,threeDSActive]);
+  function start(){
+    if(inflight.current)return false;
+    inflight.current=true;clock.current=new ActiveTime(performance.now());
+    setLeave(false);setPhase('working');setMessage(null);return true;
+  }
   async function submit(){
     if(phase==='working'||phase==='distributed'||phase==='secured'||phase==='review'||phase==='exhausted')return;
-    setPhase('working');setMessage(null);
+    if(!start())return;
     try{
       const response=await fetch('/api/finance/iyzico/authorize',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({intentId,...card})});
@@ -26,20 +46,21 @@ export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialR
       if(body.outcome==='succeeded'&&body.distributionStarted){setPhase('distributed');setMessage('Sandbox provizyonu doğrulandı ve usta dağıtımı başlatıldı.');return;}
       if(body.outcome==='declined'){setPhase('declined');setMessage(purpose==='additional'?ADDITIONAL_DECLINED_MESSAGE:DECLINED_MESSAGE);router.refresh();return;}
       setPhase('review');setMessage('Ödeme veya dağıtım sonucu doğrulanamadı. Yeni provizyon göndermeyin.');
-    }catch{setCard({cardHolderName:'',cardNumber:'',expireMonth:'',expireYear:'',cvc:''});setPhase('review');setMessage('Bağlantı sonucu belirsiz. Yeni provizyon göndermeyin; önce durumu doğrulayın.');}
+    }catch{setCard({cardHolderName:'',cardNumber:'',expireMonth:'',expireYear:'',cvc:''});setPhase('review');setMessage('Bağlantı sonucu belirsiz. Yeni provizyon göndermeyin; önce durumu doğrulayın.');} finally{inflight.current=false;}
   }
   async function reconcile(){
-    if(phase!=='review')return;setPhase('working');setMessage(null);
+    if(phase!=='review')return;if(!start())return;
     try{const response=await fetch('/api/finance/iyzico/reconcile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({intentId})});
       const body=await response.json().catch(()=>({})) as Result;
       if(response.ok&&purpose==='additional'&&body.outcome==='succeeded'&&body.coreApplied===true&&!body.reconciliationRequired){setPhase('secured');setMessage('Ek doğrudan tahsilat sağlayıcı kaydından doğrulandı.');router.refresh();return;}
       if(response.ok&&body.outcome==='succeeded'&&body.distributionStarted&&!body.reconciliationRequired){setPhase('distributed');setMessage('Sağlayıcı kaydı doğrulandı ve usta dağıtımı başlatıldı.');return;}
       if(response.ok&&body.outcome==='declined'){setPhase('declined');setMessage(purpose==='additional'?ADDITIONAL_DECLINED_MESSAGE:DECLINED_MESSAGE);router.refresh();return;}
       setPhase('review');setMessage(body.error||'Sağlayıcı durumu henüz kesinleştirilemedi. Manuel inceleme gerekli.');
-    }catch{setPhase('review');setMessage('Mutabakat isteği tamamlanamadı. Otomatik ödeme tekrarı yapılmadı.');}
+    }catch{setPhase('review');setMessage('Mutabakat isteği tamamlanamadı. Otomatik ödeme tekrarı yapılmadı.');} finally{inflight.current=false;}
   }
   return <section aria-label="İyzico Sandbox ödemesi" className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-sm">
     <p className="text-[10px] font-black uppercase tracking-[0.14em] text-amber-950">Yalnız iyzico Sandbox — gerçek para kullanılmaz</p>
+    {phase==='working'&&canLeave&&<button type='button' onClick={leave}>Ekrandan ayrıl</button>}
     {phase!=='distributed'&&phase!=='secured'&&phase!=='review'&&phase!=='exhausted'&&<div className="mt-3 grid grid-cols-2 gap-2">
       <input aria-label="Kart üzerindeki ad" placeholder="Kart üzerindeki ad" value={card.cardHolderName} onChange={e=>setCard({...card,cardHolderName:e.target.value})} className="col-span-2 rounded-lg border p-2 text-xs" />
       <input aria-label="Test kart numarası" inputMode="numeric" autoComplete="off" placeholder="Test kart numarası" value={card.cardNumber} onChange={e=>setCard({...card,cardNumber:e.target.value})} className="col-span-2 rounded-lg border p-2 text-xs" />
