@@ -278,6 +278,14 @@
    "md5_statements": "dfeb17421fba8c9da2902aaaf9d49a30",
    "file": "history/20261220120000_t154_reviewed_refund_fence.json",
    "repo_migration": "supabase/migrations/20261220120000_t154_reviewed_refund_fence.sql"
+  },
+  {
+   "version": "20261220130000",
+   "name": "t154_net_entitlement",
+   "statements": 1,
+   "md5_statements": "2b0a20698180317ca119886a048309e0",
+   "file": "history/20261220130000_t154_net_entitlement.json",
+   "repo_migration": "supabase/migrations/20261220130000_t154_net_entitlement.sql"
   }
  ]
 }
