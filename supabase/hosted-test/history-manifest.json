@@ -310,6 +310,14 @@
    "md5_statements": "d3a87edc1db77454d12893650e19f2b7",
    "file": "history/20261220160000_t154_event_day_fees.json",
    "repo_migration": "supabase/migrations/20261220160000_t154_event_day_fees.sql"
+  },
+  {
+   "version": "20261220170000",
+   "name": "t154_dispatch_fence",
+   "statements": 1,
+   "md5_statements": "24e96db24567b05c068b2e0ca65aac00",
+   "file": "history/20261220170000_t154_dispatch_fence.json",
+   "repo_migration": "supabase/migrations/20261220170000_t154_dispatch_fence.sql"
   }
  ]
 }
