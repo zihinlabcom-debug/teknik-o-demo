@@ -15,9 +15,9 @@ const migrations=fs.readdirSync(path.join(repo,'supabase/migrations')).filter(f=
 const mig=f=>path.join(repo,'supabase/migrations',f);
 const refusal=(fn,code)=>assert.throws(fn,e=>e instanceof GuardRefusal&&e.code===code,`expected ${code}`);
 
-test('hosted TEST history: 32 byte-exact records whose md5 matches the manifest (14 at T151 + approved T152, T154 A1, T154 A3, T154 A5, T154 A6, T154 S1 T154 S1 recovery and ten T154 G2 applies and F1.1)', ()=>{
+test('hosted TEST history: 33 byte-exact records whose md5 matches the manifest (14 at T151 + approved T152, T154 A1, T154 A3, T154 A5, T154 A6, T154 S1 T154 S1 recovery and ten T154 G2 applies and F1.1 + G7)', ()=>{
   assert.equal(manifest.project_ref,TEST_REF);
-  assert.equal(manifest.history.length,32);
+  assert.equal(manifest.history.length,33);
   assert.equal(manifest.history[13].version,'20261211150000');
   assert.equal(manifest.history[14].version,'20261211160000');
   assert.equal(manifest.history[15].version,'20261212100000');
@@ -27,7 +27,7 @@ test('hosted TEST history: 32 byte-exact records whose md5 matches the manifest 
   assert.equal(manifest.history[19].version,'20261217100000');
   assert.equal(manifest.history[20].version,'20261218100000');
   for(let i=0;i<10;i++) assert.equal(manifest.history[21+i].version,'202612191'+i+'0000');
-  assert.equal(manifest.history[31].version,'20261220110000');
+  assert.equal(manifest.history[32].version,'20261220120000');
   for(const e of manifest.history){
     const st=JSON.parse(fs.readFileSync(path.join(repo,'supabase/hosted-test',e.file),'utf8'));
     assert.equal(md5(st.join('\n;\n')),e.md5_statements,e.file);
@@ -70,8 +70,8 @@ const APPLIED_AFTER_T151=['20261211160000_t152_revoke_app_role_table_maintenance
   '20261219160000_t154_g1_daily_reconciliation.sql',
   '20261219170000_t154_r2_c06_cancel_lock_after_acceptance.sql',
   '20261219180000_t154_r2_c01_lower_final_price.sql',
-  '20261219190000_t154_r2_marketplace_adjustments.sql','20261220110000_t154_f11_capture_reservation.sql'];
-test('migration accounting: all 122 repo files are either applied on TEST (10 + 1 T152 + 1 T154 A1 + 1 T154 A3 + 1 T154 A5 + 1 T154 A6 + 1 T154 S1 + 1 T154 S1 recovery + 10 T154 G2 + 1 F1.1) or legacy (94), none unaccounted', ()=>{
+  '20261219190000_t154_r2_marketplace_adjustments.sql','20261220110000_t154_f11_capture_reservation.sql','20261220120000_t154_reviewed_refund_fence.sql'];
+test('migration accounting: all 123 repo files are either applied on TEST (10 + 1 T152 + 1 T154 A1 + 1 T154 A3 + 1 T154 A5 + 1 T154 A6 + 1 T154 S1 + 1 T154 S1 recovery + 10 T154 G2 + 1 F1.1 + G7) or legacy (94), none unaccounted', ()=>{
   assert.equal(migrations.length,104+APPLIED_AFTER_T151.length+PENDING_AFTER_HEAD.length);
   for(const f of PENDING_AFTER_HEAD){
     assert.ok(migrations.includes(f),f);
@@ -91,7 +91,7 @@ test('migration accounting: all 122 repo files are either applied on TEST (10 + 
 test('guard: matching TEST history yields a dry-run plan with nothing to apply', ()=>{
   const r=evaluate({manifest,projectRef:TEST_REF,linkedRef:TEST_REF,snapshot:liveSnapshot()});
   assert.equal(r.status,'allowed'); assert.equal(r.mode,'dry-run'); assert.deepEqual(r.pending,[]);
-  assert.equal(r.history_head,'20261220110000');
+  assert.equal(r.history_head,'20261220120000');
   assert.equal(evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),ci:true}).mode,'ci-read-only');
 });
 

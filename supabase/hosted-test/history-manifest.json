@@ -270,6 +270,14 @@
    "md5_statements": "61de00ade857ed5321fa8615a6fe7f5a",
    "file": "history/20261220110000_t154_f11_capture_reservation.json",
    "repo_migration": "supabase/migrations/20261220110000_t154_f11_capture_reservation.sql"
+  },
+  {
+   "version": "20261220120000",
+   "name": "t154_reviewed_refund_fence",
+   "statements": 1,
+   "md5_statements": "dfeb17421fba8c9da2902aaaf9d49a30",
+   "file": "history/20261220120000_t154_reviewed_refund_fence.json",
+   "repo_migration": "supabase/migrations/20261220120000_t154_reviewed_refund_fence.sql"
   }
  ]
 }
