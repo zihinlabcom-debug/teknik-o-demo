@@ -22,17 +22,18 @@ const time=(v:string)=>new Date(v).toLocaleString('tr-TR',{timeZone:'Europe/Ista
 export default async function Finance({searchParams}:{searchParams:Promise<{result?:string}>}){
  await requireRole('admin');
  const db=adminSupabase();
- const [cases,journal,runs,decisions,issues,claims,statuses]=await Promise.all([
+ const [cases,journal,runs,decisions,issues,claims,statuses,inbox]=await Promise.all([
  db.from('finance_chargeback_cases').select('*,finance_payment_intents(status,captured_amount,refunded_amount)').order('response_deadline'),
  db.from('t154_marketplace_adjustments').select('*').order('created_at',{ascending:false}),
  db.from('finance_reconciliation_runs').select('run_day,summary').order('run_day',{ascending:false}).limit(30),
  db.from('t154_refund_decisions').select('*').order('created_at',{ascending:false}),
  db.from('finance_reconciliation_issues').select('id,intent_id,code,created_at').eq('status','open'),
- db.from('t154_refund_claims').select('decision_id'),db.from('t154_refund_status').select('*')]);
+ db.from('t154_refund_claims').select('decision_id'),db.from('t154_refund_status').select('*'),db.from('t154_test_inbox').select('watch_ref,level,delivered_at').is('resolved_at',null).order('delivered_at',{ascending:false}).limit(100)]);
  if([cases,journal,runs,decisions,issues,claims].some(r=>r.error))return <p role="alert">Finans kayıtları alınamadı. Şemayı kontrol edin.</p>;
  const {result}=await searchParams;
  return <main className="grid gap-5 break-words [&_section]:rounded-xl [&_section]:bg-white [&_section]:p-5 [&_form]:grid [&_form]:gap-2 [&_input]:border [&_input]:p-2 [&_textarea]:border [&_textarea]:p-2 [&_button]:rounded-lg [&_button]:bg-slate-900 [&_button]:p-2 [&_button]:text-white [&_h2]:font-bold">
  <h1 className="text-2xl font-bold">Finans · Banka İtirazları</h1>
+ {inbox.error?<p role="alert">Test uyarıları okunamadı.</p>:!!inbox.data?.length&&<section><h2>TEST finans bildirimleri</h2>{inbox.data.map(i=><p key={i.watch_ref+i.level}>{time(i.delivered_at)} · {i.level} · {i.watch_ref}</p>)}</section>}
  <G3Review issues={issues.data??[]} now={Date.now()}/>
  {result&&<p role="status">{result==='ok'?'Kayıt işlendi.':'İşlem doğrulanamadı. Yeniden göndermeden kayıtları kontrol edin.'}</p>}
  <section><h2>Yeni banka itirazı</h2><form action={decide}>{payment}<input name="reference" required placeholder="Banka referansı"/>

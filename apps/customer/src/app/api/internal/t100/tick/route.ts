@@ -8,8 +8,13 @@ export async function POST(request:Request){
  if(received.length!==expected.length||!timingSafeEqual(received,expected))return Response.json({error:'Yetkisiz.'},{status:403});
  try{
   const db=adminSupabase();
-  const result=await runT100Tick(db);
-  const refundReview=await runReviewedTick(db).catch(()=>'review');
-  return Response.json({...result,refundReview},{headers:{'Cache-Control':'no-store'}});}
+  const start=Date.now();
+  const result=await runT100Tick(db,start+9000);
+  const core=Date.now();
+  const watch=process.env.NEXT_PUBLIC_SUPABASE_URL==='https://ysbaycbflopdmzwfhhnc.supabase.co'
+   ?await db.rpc('t154_test_watch').then(r=>r.error?'unavailable':r.data,()=> 'unavailable'):'disabled';
+  const observed=Date.now();
+  const refundReview=observed-start>=9000?'deferred':await runReviewedTick(db).catch(()=>'review');
+  return Response.json({...result,refundReview,watch,elapsedMs:{core:core-start,watch:observed-core,refund:Date.now()-observed}},{headers:{'Cache-Control':'no-store'}});}
  catch{return Response.json({error:'Sonuçlandırma kuyruğu işlenemedi.'},{status:503});}
 }

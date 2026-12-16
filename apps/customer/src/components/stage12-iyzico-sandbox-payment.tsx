@@ -14,6 +14,7 @@ export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialR
   const leave=()=>{setPhase('review');setMessage('Ödeme doğrulanıyor');setLeave(false)};
   useEffect(()=>{
     if(phase!=='working')return;
+    if(threeDSActive)setLeave(false);
     const timer=clock.current??new ActiveTime(performance.now());
     clock.current=timer;
     timer.pause(threeDSActive,performance.now());
@@ -43,17 +44,17 @@ export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialR
       if(response.status===400||response.status===422){setPhase('ready');setMessage(body.error||'Kart alanlarını kontrol edin.');return;}
       if(!response.ok){setPhase('review');setMessage(body.error||'Ödeme sonucu doğrulanamadı; yeniden provizyon göndermeyin.');return;}
       if(purpose==='additional'&&body.outcome==='succeeded'&&body.coreApplied===true&&!body.reconciliationRequired){setPhase('secured');setMessage('Ek tutarın doğrudan tahsilatı doğrulandı. İki tahsilat da kesinleştiğinde hizmet devam eder.');router.refresh();return;}
-      if(body.outcome==='succeeded'&&body.distributionStarted){setPhase('distributed');setMessage('Sandbox provizyonu doğrulandı ve usta dağıtımı başlatıldı.');return;}
+      if(body.outcome==='succeeded'&&body.distributionStarted){setPhase('distributed');setMessage('Sandbox provizyonu doğrulandı ve usta dağıtımı başlatıldı.');router.refresh();return;}
       if(body.outcome==='declined'){setPhase('declined');setMessage(purpose==='additional'?ADDITIONAL_DECLINED_MESSAGE:DECLINED_MESSAGE);router.refresh();return;}
       setPhase('review');setMessage('Ödeme veya dağıtım sonucu doğrulanamadı. Yeni provizyon göndermeyin.');
     }catch{setCard({cardHolderName:'',cardNumber:'',expireMonth:'',expireYear:'',cvc:''});setPhase('review');setMessage('Bağlantı sonucu belirsiz. Yeni provizyon göndermeyin; önce durumu doğrulayın.');} finally{inflight.current=false;}
   }
   async function reconcile(){
-    if(phase!=='review')return;if(!start())return;
+    if(phase!=='review'||threeDSActive)return;if(!start())return;
     try{const response=await fetch('/api/finance/iyzico/reconcile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({intentId})});
       const body=await response.json().catch(()=>({})) as Result;
       if(response.ok&&purpose==='additional'&&body.outcome==='succeeded'&&body.coreApplied===true&&!body.reconciliationRequired){setPhase('secured');setMessage('Ek doğrudan tahsilat sağlayıcı kaydından doğrulandı.');router.refresh();return;}
-      if(response.ok&&body.outcome==='succeeded'&&body.distributionStarted&&!body.reconciliationRequired){setPhase('distributed');setMessage('Sağlayıcı kaydı doğrulandı ve usta dağıtımı başlatıldı.');return;}
+      if(response.ok&&body.outcome==='succeeded'&&body.distributionStarted&&!body.reconciliationRequired){setPhase('distributed');setMessage('Sağlayıcı kaydı doğrulandı ve usta dağıtımı başlatıldı.');router.refresh();return;}
       if(response.ok&&body.outcome==='declined'){setPhase('declined');setMessage(purpose==='additional'?ADDITIONAL_DECLINED_MESSAGE:DECLINED_MESSAGE);router.refresh();return;}
       setPhase('review');setMessage(body.error||'Sağlayıcı durumu henüz kesinleştirilemedi. Manuel inceleme gerekli.');
     }catch{setPhase('review');setMessage('Mutabakat isteği tamamlanamadı. Otomatik ödeme tekrarı yapılmadı.');} finally{inflight.current=false;}

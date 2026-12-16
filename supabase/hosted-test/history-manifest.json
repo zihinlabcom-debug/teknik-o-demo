@@ -294,6 +294,14 @@
    "md5_statements": "40debd5eceacc281be4de180e13761a3",
    "file": "history/20261220140000_t154_extra_target.json",
    "repo_migration": "supabase/migrations/20261220140000_t154_extra_target.sql"
+  },
+  {
+   "version": "20261220150000",
+   "name": "t154_watch_inbox",
+   "statements": 1,
+   "md5_statements": "e71a4f100ec7ea8314b7024d63f0023a",
+   "file": "history/20261220150000_t154_watch_inbox.json",
+   "repo_migration": "supabase/migrations/20261220150000_t154_watch_inbox.sql"
   }
  ]
 }

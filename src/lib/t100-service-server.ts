@@ -18,7 +18,7 @@ export async function processRequestFinalization(db:SupabaseClient,requestId:str
  if(row.multi_payment)return outcome(await processT103Finalization(db as unknown as T100Db,String(row.id),String(intent.provider)));
  return outcome(await processT100Finalization(db as unknown as T100Db,String(row.id),String(intent.provider)));
 }
-export async function runT100Tick(db:SupabaseClient){
+export async function runT100Tick(db:SupabaseClient,deadline=Infinity){
  const rpc=db as unknown as T100Db;
   await t100Rpc(rpc,'t100_expire_finance_reservations',{});
   await t100Rpc(rpc,'t142_expire_additional_finance_reservations',{});
@@ -31,13 +31,14 @@ export async function runT100Tick(db:SupabaseClient){
   const additionalQueue=additionalQueueValue===0?[]:additionalQueueValue;
   if(!Array.isArray(additionalQueue))throw new Error('t142_queue_read_failed');
   const result={checked:queue.length,additionalChecked:additionalQueue.length,verified:0,pending:0,unknown:0,blocked:0,failed:0,executionDisabled:0,errors:0,deferred:0,unresolved:0};
- for(const row of queue){let code:string|null=null;
+ for(const row of queue){if(Date.now()>=deadline)break;let code:string|null=null;
   try{const value=await processRequestFinalization(db,String(row.service_request_id));
    if(value.state==='verified')result.verified++;else if(value.state==='unknown')result.unknown++;else if(value.state==='failed')result.failed++;else if(value.state==='blocked'){result.blocked++;code=value.code??'provider_state_unavailable';}else if(value.state==='execution_disabled'){result.executionDisabled++;code='execution_disabled';}else result.pending++;
   }catch{result.errors++;code='processing_failed';}
   if(code){try{await t100Rpc(rpc,'t100_defer_finalization',{p_id:row.id,p_code:code});result.deferred++;}catch{result.errors++;}}
  }
   for(const row of additionalQueue){
+   if(Date.now()>=deadline)break;
    try{
     const value=await processT142AdditionalFinanceAction(rpc,String(row.id),String(row.provider));
     if(value.state==='execution_disabled')result.executionDisabled++;
