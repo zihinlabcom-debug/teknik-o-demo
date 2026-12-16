@@ -1,3 +1,4 @@
+import {parseProviderBody} from './g3-precision';
 import type {IyzicoMarketplaceConfig,IyzicoSandboxConfig} from './iyzico-config-contract';
 import {IYZICO_MARKETPLACE_DISABLED,IYZICO_SANDBOX_ORIGIN} from './iyzico-config-contract';
 import {IyzicoError} from './iyzico-errors';
@@ -115,7 +116,7 @@ export class IyzicoHttpTransport{
         throw responseTooLarge();
       const raw=await readBoundedResponseBody(response,this.config.maxResponseBytes,controller.signal);
       let parsed:unknown;
-      try{parsed=JSON.parse(raw);}catch(error){
+      try{parsed=parseProviderBody(raw);}catch(error){
         throw new IyzicoError('iyzico_invalid_json','unknown',false,'İyzico yanıtı doğrulanamadı.',{cause:error});
       }
       if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))
