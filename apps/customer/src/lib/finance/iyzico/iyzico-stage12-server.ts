@@ -5,7 +5,7 @@ import {IyzicoOperationManager,type IyzicoManagedResult} from './iyzico-operatio
 import {
   IyzicoAttemptsExhaustedError,stage12IyzicoOperationKeys,type IyzicoStage12Scope,
 } from './iyzico-stage12-contract';
-import {canonicalTryAmount,type TryAmount} from './iyzico-money';
+import {canonicalTryAmount,tryAmountToMinorUnits,type TryAmount} from './iyzico-money';
 import type {IyzicoOperationRecord,IyzicoOperationStore} from './iyzico-operation-store';
 import type {
   IyzicoAddress,IyzicoAuthorizeInput,IyzicoBuyer,IyzicoCancelInput,IyzicoCaptureInput,IyzicoDirectChargeInput,
@@ -54,6 +54,7 @@ export type Stage12RefundPayload=Readonly<{
 }>;
 
 export interface IyzicoStage12RepositoryPort {
+  reservedAmount?(intent:string,job:string,operation:string,reservation:string):Promise<string>;
   finalizationPartContext?(partId:string,customerId:string):Promise<{amount:string;jobId:string;intentId:string;key:string}>;
   cancellationContext?(finalizationId:string,customerId:string):Promise<{amount:string;jobId:string;intentId:string}>;
   assertEnabled(env:Record<string,string|undefined>):Promise<void>;
@@ -230,7 +231,7 @@ export class IyzicoStage12Server {
   }
 
   async capture(
-    intentId:string,customerId:string,payload:Stage12CapturePayload,
+    intentId:string,customerId:string,payload:Stage12CapturePayload,claimedAmount:string,reservation:string,
   ):Promise<IyzicoStage12Outcome>{
     const scope=await this.context(intentId,customerId);
     if(!scope.paymentId)throw new Error('iyzico_stage12_payment_reference_missing');
@@ -238,7 +239,14 @@ export class IyzicoStage12Server {
     const manager=new IyzicoOperationManager(
       this.adapter,this.repository.store(scope,payload.jobId),
     );
-    const managed=await manager.capture({...keys,amount:scope.amount,currency:scope.currency,
+    // Only the server's reserved finalization supplies this value. Never use a client amount.
+    if(!reservation||!claimedAmount||!this.repository.reservedAmount)throw new Error('reservation_required');
+    const amount=canonicalTryAmount(claimedAmount);
+    if(tryAmountToMinorUnits(amount)>tryAmountToMinorUnits(canonicalTryAmount(scope.amount)))
+      throw new Error('t154_invalid_claim_amount');
+    const expected=await this.repository.reservedAmount(intentId,payload.jobId,keys.operationId,reservation);
+    if(canonicalTryAmount(expected)!==amount)throw new Error('reservation_amount_mismatch');
+    const managed=await manager.capture({...keys,amount,authorizationAmount:scope.amount,currency:scope.currency,
       paymentId:scope.paymentId,basketId:scope.basketId,ip:payload.ip});
     return this.settle(scope,'capture',managed);
   }

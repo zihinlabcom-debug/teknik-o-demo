@@ -27,7 +27,7 @@ export async function processT100Finalization(db:T100Db,id:string,provider:strin
   await t100Rpc(db,'t100_bind_finance_operation',{p_id:id,p_reservation:claim.reservation,p_operation_id:expectedOperationId});
   let result;
   if(claim.action==='distribute'){
-   result=await server.capture(claim.intentId,claim.customerId,{jobId:claim.jobId,ip});
+   result=await server.capture(claim.intentId,claim.customerId,{jobId:claim.jobId,ip},claimTryAmount(claim.amount),claim.reservation);
   }else if(claim.action==='cancel'&&Number(claim.amount)>0){
    result=await server.captureCancellation(claim.intentId,claim.customerId,claim.id,ip);
   }else if(['authorized','capture_failed','requires_review'].includes(claim.intentStatus)){

@@ -35,6 +35,14 @@ async function rpc(db:IyzicoRpcClient,name:string,args:Record<string,unknown>):P
 export class IyzicoStage12Repository {
   constructor(private readonly db:IyzicoRpcClient=rpcClient()){}
 
+  async reservedAmount(intent:string,job:string,operation:string,reservation:string){
+    const amount=await rpc(this.db,'g3_capture_amount',{
+      p_intent:intent,p_job:job,p_operation:operation,p_reservation:reservation,
+    });
+    if(typeof amount!=='string')throw new Error('reservation_missing');
+    return canonicalTryAmount(amount);
+  }
+
   async runtime():Promise<IyzicoRuntimeStatus>{
     const raw=object(await rpc(this.db,'finance_iyzico_integration_status',{}));
     if(typeof raw.enabled!=='boolean'||typeof raw.gateMode!=='string'||
