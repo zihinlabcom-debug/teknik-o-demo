@@ -61,6 +61,11 @@ export async function executeReviewedRefund(actor:{id:string;role:string},decisi
   const i=rows[0]?.instruction as Instruction;
   if(!i||i.refundKey!==decisionId||!i.paymentTransactionId||!i.paymentId||!i.operationId)return review;
   const payment=amount(i.amountMinor);
+  // A full decision covers only the unrefunded balance. Never promote a partial decision.
+  if(!Number.isSafeInteger(i.capturedMinor)||!Number.isSafeInteger(i.priorMinor)||
+     i.priorMinor<0||i.priorMinor>=i.capturedMinor)return review;
+  const remaining=i.capturedMinor-i.priorMinor;
+  if(i.amountMinor>remaining||i.full!==(i.amountMinor===remaining))return review;
   const before=await port.evidence(i.paymentTransactionId,i.operationId,'before');
   if(!validEvidence(i,before)||before.transfer==='unknown'||i.approved===(before.transfer==='not_approved'))return review;
   if(before.transfer!=='transferred'&&!i.full)await prepareShare(i,port.market);
