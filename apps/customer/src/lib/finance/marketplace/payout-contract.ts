@@ -43,6 +43,7 @@ export type PayoutObservation=Readonly<{
   payoutMinor:bigint;transactionStatus:number;phase:'AUTH'|'PRE_AUTH'|'POST_AUTH';
   /** A6 (B6): signed per-item figures, or null when the answer does not carry them. Never guessed. The fee is
    * iyziCommissionMinor + iyziFeeMinor; merchantPayoutMinor nets blockages too and is informational only. */
+  feeRate8?:string;feeFixed8?:string;
   merchantPayoutMinor:bigint|null;iyziCommissionMinor:bigint|null;iyziFeeMinor:bigint|null;
   blockageMerchantMinor:bigint|null;blockageSubMerchantMinor:bigint|null;
 }>;

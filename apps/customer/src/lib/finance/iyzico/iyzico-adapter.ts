@@ -1,3 +1,4 @@
+import {decimal8} from './g3-precision';
 import type {
   FinanceProviderAdapter,FinanceProviderOperation,FinanceProviderResult,
   MarketplaceItemState,MarketplaceProviderAdapter,MarketplaceProviderOperation,MarketplaceProviderOutcome,MarketplaceProviderResult,
@@ -405,6 +406,8 @@ export function parseIyzicoItemTransactions(response:IyzicoResponse):Marketplace
     const subMerchantPriceMinor=itemAmount(()=>optionalMinor(item.subMerchantPrice));
     const subMerchantPayoutMinor=itemAmount(()=>optionalMinor(item.subMerchantPayoutAmount));
     const merchantPayoutMinor=itemAmount(()=>informationalMinor(item.merchantPayoutAmount));
+    const feeRate8=typeof item.iyziCommissionRateAmount==='string'?itemAmount(()=>decimal8(item.iyziCommissionRateAmount)?.toString()):undefined;
+    const feeFixed8=typeof item.iyziCommissionFee==='string'?itemAmount(()=>decimal8(item.iyziCommissionFee)?.toString()):undefined;
     const iyziCommissionMinor=itemAmount(()=>informationalMinor(item.iyziCommissionRateAmount));
     const iyziFeeMinor=itemAmount(()=>informationalMinor(item.iyziCommissionFee));
     const blockageMerchantMinor=itemAmount(()=>informationalMinor(item.blockageRateAmountMerchant));
@@ -419,6 +422,7 @@ export function parseIyzicoItemTransactions(response:IyzicoResponse):Marketplace
       ...(subMerchantPriceMinor!==undefined?{subMerchantPriceMinor}:{}),
       ...(subMerchantPayoutMinor!==undefined?{subMerchantPayoutMinor}:{}),
       ...(merchantPayoutMinor!==undefined?{merchantPayoutMinor}:{}),
+      ...(feeRate8!==undefined?{feeRate8}:{}),...(feeFixed8!==undefined?{feeFixed8}:{}),
       ...(iyziCommissionMinor!==undefined?{iyziCommissionMinor}:{}),
       ...(iyziFeeMinor!==undefined?{iyziFeeMinor}:{}),
       ...(blockageMerchantMinor!==undefined?{blockageMerchantMinor}:{}),

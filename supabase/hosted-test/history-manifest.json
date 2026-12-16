@@ -302,6 +302,14 @@
    "md5_statements": "e71a4f100ec7ea8314b7024d63f0023a",
    "file": "history/20261220150000_t154_watch_inbox.json",
    "repo_migration": "supabase/migrations/20261220150000_t154_watch_inbox.sql"
+  },
+  {
+   "version": "20261220160000",
+   "name": "t154_event_day_fees",
+   "statements": 1,
+   "md5_statements": "d3a87edc1db77454d12893650e19f2b7",
+   "file": "history/20261220160000_t154_event_day_fees.json",
+   "repo_migration": "supabase/migrations/20261220160000_t154_event_day_fees.sql"
   }
  ]
 }

@@ -68,6 +68,7 @@ export function payoutObservation(result:MarketplaceProviderResult,paymentTransa
   return Object.freeze({paymentTransactionId:item.paymentTransactionId,keySha256:keySha256(item.subMerchantKey),
     priceMinor:item.priceMinor,paidMinor:item.paidPriceMinor,submerchantPriceMinor:item.subMerchantPriceMinor,
     payoutMinor:payout,transactionStatus:item.transactionStatus,phase,merchantPayoutMinor:item.merchantPayoutMinor??null,
+    ...(item.feeRate8!==undefined?{feeRate8:item.feeRate8}:{}),...(item.feeFixed8!==undefined?{feeFixed8:item.feeFixed8}:{}),
     iyziCommissionMinor:item.iyziCommissionMinor??null,iyziFeeMinor:item.iyziFeeMinor??null,
     blockageMerchantMinor:item.blockageMerchantMinor??null,blockageSubMerchantMinor:item.blockageSubMerchantMinor??null});
 }

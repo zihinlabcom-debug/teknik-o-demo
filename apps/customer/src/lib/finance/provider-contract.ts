@@ -55,6 +55,7 @@ export type MarketplaceItemState=Readonly<{
   /** iyzico: amount to the merchant after fees/commissions AND blockages (informational; never used as the fee). */
   merchantPayoutMinor?:bigint;
   /** iyzico processing commission distributed to the item (iyziCommissionRateAmount). */
+  feeRate8?:string;feeFixed8?:string;
   iyziCommissionMinor?:bigint;
   /** iyzico processing (fixed) fee distributed to the item (iyziCommissionFee). */
   iyziFeeMinor?:bigint;

@@ -157,7 +157,7 @@ export function localDailyStore(client){
     left join public.finance_payout_assignments a on a.item_id=it.id and a.state<>'superseded'
     left join public.t154_marketplace_adjustments j on j.intent_id=o.intent_id and j.kind='provider_cost'
     where o.state='succeeded' and o.signature_verified and o.operation in ('authorize','capture','direct_charge','cancel','refund')
-    and o.updated_at>=$1::date and o.updated_at<$1::date+1`,[day]);
+    and t100_private.g8_day(o)=$1::date`,[day]);
    return rows.map(r=>Object.fromEntries(Object.entries(r).filter(([,v])=>v!==null)));
   },
   async record(day,report,rows){

@@ -52,7 +52,7 @@ export class SupabasePayoutStore implements PayoutStore{
       {p_intent_id:intentId,p_assignment_id:assignmentId,p_lease_token:leaseToken,p_fingerprint:fingerprint}));
   }
   async finalizeRetrieve(operationId:string,claimToken:string,o:PayoutObservation|null,errorCode:string|null){
-    return parsePayoutStep(await this.call('t154_payout_finalize_retrieve',{
+    const step=parsePayoutStep(await this.call('t154_payout_finalize_retrieve',{
       p_operation_id:operationId,p_claim_token:claimToken,p_signed:o!==null,p_error_code:errorCode,
       p_payment_transaction_id:o?.paymentTransactionId??null,p_key_sha256:o?.keySha256??null,
       p_price_minor:o?String(o.priceMinor):null,p_paid_minor:o?String(o.paidMinor):null,
@@ -61,6 +61,10 @@ export class SupabasePayoutStore implements PayoutStore{
       p_merchant_payout_minor:minorArg(o?.merchantPayoutMinor),p_iyzi_commission_minor:minorArg(o?.iyziCommissionMinor),
       p_iyzi_fee_minor:minorArg(o?.iyziFeeMinor),p_blockage_merchant_minor:minorArg(o?.blockageMerchantMinor),
       p_blockage_submerchant_minor:minorArg(o?.blockageSubMerchantMinor)}));
+    if(o&&(o.feeRate8!==undefined||o.feeFixed8!==undefined)&&process.env.NEXT_PUBLIC_SUPABASE_URL==='https://ysbaycbflopdmzwfhhnc.supabase.co'){
+      await this.call('t154_observe_fee',{p_operation:operationId,p_rate:o.feeRate8??null,p_fixed:o.feeFixed8??null});
+    }
+    return step;
   }
   async registerItem(intentId:string,evidenceOperationId:string){
     const id=await this.call('t154_payout_register_item',{p_intent_id:intentId,p_evidence_operation_id:evidenceOperationId});
