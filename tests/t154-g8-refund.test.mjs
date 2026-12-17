@@ -15,3 +15,19 @@ for(const [name,change] of Object.entries({
  const b=sample();change(b.payments[0].itemTransactions[0].refunds[1]);
  assert.throws(()=>refundReview(b,'42'));
 });
+
+import {reviewPage,readSandboxDay,readRefundReport} from '../scripts/t154-sandbox-report.mjs';
+test('read-only boundaries refuse malformed dates and IDs before network access',async()=>{
+ await assert.rejects(readSandboxDay('2026-02-30'),/invalid_day/);
+ await assert.rejects(readRefundReport('../payment'),/payment_id/);
+});
+test('explicit empty differs from incomplete or repeated reporting data',()=>{
+ const seen=new Set(),empty={status:'success',transactions:[],totalPageCount:0,currentPage:1};
+ assert.deepEqual(reviewPage(empty,1,undefined,seen),[]);
+ assert.throws(()=>reviewPage({...empty,totalPageCount:undefined},1,undefined,seen));
+ const page={...empty,totalPageCount:1,transactions:[parseReport('{"transactionType":"REFUND","transactionId":21,"paymentTxId":31,"paidPrice":10000,"price":2000,"iyzicoCommission":69.80000000}')]};
+ const [r]=reviewPage(page,1,undefined,seen);
+ assert.equal(r.amount,2000);assert.equal(r.rate,'69.80000000');
+ assert.throws(()=>reviewPage(page,1,1,seen),/ambiguous/);
+ assert.throws(()=>reviewPage(page,1,2,new Set()),/incomplete/);
+});

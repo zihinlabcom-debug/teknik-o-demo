@@ -7,7 +7,7 @@ function units(value,scale){
 }
 export function parseReport(raw){
  return JSON.parse(raw,(key,v,c)=>{
-  if(typeof v!=='number'||!/(?:Price|Amount|Fee|Id)$/.test(key))return v;
+  if(typeof v!=='number'||!/(?:Price|Amount|Fee|Id|Commission)$/.test(key))return v;
   if(!c?.source)throw Error('lossless_json_required');
   return c.source;
  });

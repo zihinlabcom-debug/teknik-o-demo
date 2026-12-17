@@ -75,4 +75,8 @@ const release=probe.replace('[2000,8000]','[2000]').replace(' delete from t100_p
  end;
 `);
 sql(release);
+const idx=release.indexOf('-- R1: main service');
+assert.ok(idx>0);
+const scaled=release.slice(0,idx)+release.slice(idx).replace(/(?<![\w-])(10000|9000|7000|5000|3000|2000|16000|6999|7001|5001|8000)(?![\w-])/g,n=>String(Number(n)*100)).replace(/(?<![\w-])100\.00\b/g,'10000.00').replace('10000.00,40.00','100.00,40.00');
+sql(scaled.replaceAll('10000-prior','1000000-prior'));
 console.log('complaint, gross, stale, approval, unknown recovery and ledger PASS');
