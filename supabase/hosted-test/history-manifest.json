@@ -318,6 +318,14 @@
    "md5_statements": "24e96db24567b05c068b2e0ca65aac00",
    "file": "history/20261220170000_t154_dispatch_fence.json",
    "repo_migration": "supabase/migrations/20261220170000_t154_dispatch_fence.sql"
+  },
+  {
+   "version": "20261220180000",
+   "name": "t154_tick_prepare",
+   "statements": 1,
+   "md5_statements": "630e001e0756441ebc70005f78114a27",
+   "file": "history/20261220180000_t154_tick_prepare.json",
+   "repo_migration": "supabase/migrations/20261220180000_t154_tick_prepare.sql"
   }
  ]
 }

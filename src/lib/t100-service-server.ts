@@ -18,17 +18,25 @@ export async function processRequestFinalization(db:SupabaseClient,requestId:str
  if(row.multi_payment)return outcome(await processT103Finalization(db as unknown as T100Db,String(row.id),String(intent.provider)));
  return outcome(await processT100Finalization(db as unknown as T100Db,String(row.id),String(intent.provider)));
 }
-export async function runT100Tick(db:SupabaseClient,deadline=Infinity){
+export async function runT100Tick(db:SupabaseClient,deadline=Infinity,batchTest=false){
  const rpc=db as unknown as T100Db;
+ let queue:unknown,additionalQueueValue:unknown;
+ if(batchTest){
+  const prepared=await t100Rpc(rpc,'t154_prepare_test_tick',{}) as {main:unknown;additional:unknown};
+  queue=prepared.main;
+  additionalQueueValue=prepared.additional;
+ }else{
   await t100Rpc(rpc,'t100_expire_finance_reservations',{});
   await t100Rpc(rpc,'t142_expire_additional_finance_reservations',{});
   await t100Rpc(rpc,'t142_additional_review_tick',{p_limit:50});
   await t100Rpc(rpc,'t142_reconcile_additional_finance_actions',{});
   await t100Rpc(rpc,'t100_completion_tick',{p_limit:50});
- const queue=await t100Rpc(rpc,'t100_pending_finance_queue',{p_limit:50});if(!Array.isArray(queue))throw new Error('t100_queue_read_failed');
-  const additionalQueueValue=await t100Rpc(rpc,'t142_pending_additional_finance_queue',{p_limit:50});
+  queue=await t100Rpc(rpc,'t100_pending_finance_queue',{p_limit:50});
+  additionalQueueValue=await t100Rpc(rpc,'t142_pending_additional_finance_queue',{p_limit:50});
+ }
+ if(!Array.isArray(queue))throw new Error('t100_queue_read_failed');
   // `0` is retained only for older isolated RPC test doubles; a real missing RPC throws above.
-  const additionalQueue=additionalQueueValue===0?[]:additionalQueueValue;
+  const additionalQueue=!batchTest&&additionalQueueValue===0?[]:additionalQueueValue;
   if(!Array.isArray(additionalQueue))throw new Error('t142_queue_read_failed');
   const result={checked:queue.length,additionalChecked:additionalQueue.length,verified:0,pending:0,unknown:0,blocked:0,failed:0,executionDisabled:0,errors:0,deferred:0,unresolved:0};
  for(const row of queue){if(Date.now()>=deadline)break;let code:string|null=null;
