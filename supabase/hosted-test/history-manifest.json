@@ -478,6 +478,14 @@
    "md5_statements": "beaa4cd465f68c76d62e34062b225380",
    "file": "history/20261223180000_t154_refund_report_lease_guard.json",
    "repo_migration": "supabase/migrations/20261223180000_t154_refund_report_lease_guard.sql"
+  },
+  {
+   "version": "20261223190000",
+   "name": "t154_cancel_report_pages_insert",
+   "statements": 1,
+   "md5_statements": "5321744e0a1bfed83858e5a51d3b3320",
+   "file": "history/20261223190000_t154_cancel_report_pages_insert.json",
+   "repo_migration": "supabase/migrations/20261223190000_t154_cancel_report_pages_insert.sql"
   }
  ]
 }
