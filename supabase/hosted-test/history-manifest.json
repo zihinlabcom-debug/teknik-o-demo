@@ -430,6 +430,14 @@
    "md5_statements": "ca3f3b40c4ff1d825cd712fe4f49bf88",
    "file": "history/20261223120000_t154_g12_extra_charge_split.json",
    "repo_migration": "supabase/migrations/20261223120000_t154_g12_extra_charge_split.sql"
+  },
+  {
+   "version": "20261223130000",
+   "name": "t154_unavailable_auto_cancel",
+   "statements": 1,
+   "md5_statements": "d9d38a762574f044fe7e989cdf9c95ce",
+   "file": "history/20261223130000_t154_unavailable_auto_cancel.json",
+   "repo_migration": "supabase/migrations/20261223130000_t154_unavailable_auto_cancel.sql"
   }
  ]
 }
