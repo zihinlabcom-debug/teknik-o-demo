@@ -1,20 +1,56 @@
 import {redirect} from 'next/navigation';
+import {cookies} from 'next/headers';
 import Link from 'next/link';
 import {adminSupabase} from '@/lib/account-supabase';
 import {financeCommand} from '@/lib/t154-finance-input';
+import {RESULT_TEXT,REFUSED,decisionPhase,isUuid,readFlash,refundErrorCode,type Flash,type RefundResultCode} from '@/lib/t154-refund-result';
 import {G3Review} from '@/components/g3-review';
+import {FinanceResultBanner,FinanceSubmit} from '@/components/t154-finance-result';
 import {requireRole} from '../../../../../../src/lib/operation-guard';
 
+const FLASH='hp_fin_result';
+type Balance={capturedMinor:number;priorMinor:number;remainingMinor:number;partialUsed:boolean;pending:boolean;fullyRefunded:boolean;status:string;serviceRequestId:string};
+// T154 G10: every submission gets its own nonce. The page shows a result only for the nonce in its URL, so an old
+// result (reload, Back, a late response, a stale ?result=ok link) can never describe a newer action.
+async function finish(flash:Omit<Flash,'n'>,payment?:string):Promise<never>{
+ const n=crypto.randomUUID();
+ (await cookies()).set(FLASH,JSON.stringify({n,...flash}),{httpOnly:true,sameSite:'strict',path:'/admin/finans',maxAge:300,secure:process.env.NODE_ENV==='production'});
+ redirect('/admin/finans?n='+n+(isUuid(payment)?'&payment='+payment:'')+'#sonuc');
+}
 async function decide(form:FormData){
  'use server';
  const actor=await requireRole('admin');
- let ok=false;
+ const action=String(form.get('action')??''),payment=String(form.get('payment')??'').trim();
+ let flash:Omit<Flash,'n'>={code:'error'};
  try{
-  const {rpc,args}=financeCommand(actor,form);
-  const {error}=await adminSupabase().rpc(rpc,args);
-  ok=!error;
- }catch{ok=false;}
- redirect('/admin/finans?result='+(ok?'ok':'error'));
+  const db=adminSupabase();
+  let balance:Balance|undefined;
+  if(action==='refund'||action==='full'){
+   if(!isUuid(payment))throw Error('id');
+   const b=await db.rpc('t154_refund_balance',{p_admin:actor.id,p_intent:payment});
+   if(b.error||!b.data)throw Error('balance');
+   balance=b.data as Balance;
+  }
+  const {rpc,args}=financeCommand(actor,form,balance);
+  if(rpc==='t154_decide_reviewed'){
+   // A decision already recorded for this complaint, payment and amount is reported as such; nothing is sent again.
+   const seen=await db.from('t154_refund_decisions').select('id').eq('complaint_id',args.p_complaint_id).eq('intent_id',args.p_intent_id)
+    .eq('amount_minor',args.p_minor).eq('g7_full',args.p_full).limit(1).maybeSingle();
+   if(seen.error)throw Error('read');
+   if(seen.data)flash={code:'already',decision:seen.data.id};
+   else{
+    const {data,error}=await db.rpc(rpc,args);
+    flash=error?{code:refundErrorCode(error.message)}:{code:'created',decision:String(data)};
+   }
+  }else{
+   const {error}=await db.rpc(rpc,args);
+   flash={code:error?'rejected':'ok'};
+  }
+ }catch(e){
+  const m=e instanceof Error?e.message:'';
+  flash={code:m==='stale'?'stale':m==='exceeds'?'exceeds':m==='use_full'?'use_full':'rejected'};
+ }
+ await finish(flash,payment);
 }
 // T154 G10 F03: re-query only. The database refuses anything but scheduling a new provider read.
 async function recheck(form:FormData){
@@ -22,11 +58,11 @@ async function recheck(form:FormData){
  const actor=await requireRole('admin');
  const decision=String(form.get('decision')??'');
  let ok=false;
- if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(decision)){
+ if(isUuid(decision)){
   const {error}=await adminSupabase().rpc('t154_refund_recovery_recheck',{p_admin:actor.id,p_decision:decision});
   ok=!error;
  }
- redirect('/admin/finans?result='+(ok?'ok':'error'));
+ await finish({code:ok?'ok':'error'});
 }
 const tl=(minor:number|null)=>minor==null?'—':(minor/100).toLocaleString('tr-TR',{minimumFractionDigits:2})+' TL';
 const refunded:Record<string,string>={yes:'Evet (imzalı)',no:'Hayır',unknown:'Belirsiz, sağlayıcı sonucu doğrulanmadı'};
@@ -36,9 +72,14 @@ const actions:Record<string,string>={repair_plan_required:'G9 onarım planı ona
 const note=<textarea name="note" placeholder="Gerekçe veya kanıt notu" required minLength={10} maxLength={1000}/>;
 const payment=<><input name="payment" required placeholder="Ödeme kimliği"/><input name="amount" required inputMode="decimal" placeholder="Tutar (TL)"/></>;
 const time=(v:string)=>new Date(v).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'});
-export default async function Finance({searchParams}:{searchParams:Promise<{result?:string}>}){
- await requireRole('admin');
+const amountOnly=<input name="amount" required inputMode="decimal" placeholder="Tutar (TL)"/>;
+const decisionText=(code:RefundResultCode)=>RESULT_TEXT[code];
+export default async function Finance({searchParams}:{searchParams:Promise<{n?:string;payment?:string}>}){
+ const actor=await requireRole('admin');
  const db=adminSupabase();
+ const {n,payment:lookup}=await searchParams;
+ const flash=readFlash((await cookies()).get(FLASH)?.value,n);
+ const balance=isUuid(lookup)?await db.rpc('t154_refund_balance',{p_admin:actor.id,p_intent:lookup}):null;
  const [cases,journal,runs,decisions,issues,claims,statuses,inbox,daily,recovery]=await Promise.all([
  db.from('finance_chargeback_cases').select('*,finance_payment_intents(status,captured_amount,refunded_amount)').order('response_deadline'),
  db.from('t154_marketplace_adjustments').select('*').order('created_at',{ascending:false}),
@@ -48,12 +89,18 @@ export default async function Finance({searchParams}:{searchParams:Promise<{resu
  db.from('t154_refund_claims').select('decision_id'),db.from('t154_refund_status').select('*'),db.from('t154_test_inbox').select('watch_ref,level,delivered_at').is('resolved_at',null).order('delivered_at',{ascending:false}).limit(100),db.from('t154_test_daily').select('run_day,observed_at,summary').order('observed_at',{ascending:false}).limit(3),
  db.from('t154_refund_recovery').select('*').order('created_at',{ascending:false})]);
  if([cases,journal,runs,decisions,issues,claims].some(r=>r.error))return <p role="alert">Finans kayıtları alınamadı. Şemayı kontrol edin.</p>;
- const {result}=await searchParams;
+ const booked=(id:string)=>!!journal.data?.some(j=>j.decision_id===id);
+ const phase=(id:string)=>decisionPhase(booked(id),recovery.data?.find(r=>r.decision_id===id));
+ const b=balance&&!balance.error?balance.data as Balance:null;
+ const tlMinor=(m:number)=>tl(m);
  return <main className="grid gap-5 break-words [&_section]:rounded-xl [&_section]:bg-white [&_section]:p-5 [&_form]:grid [&_form]:gap-2 [&_input]:border [&_input]:p-2 [&_textarea]:border [&_textarea]:p-2 [&_button]:rounded-lg [&_button]:bg-slate-900 [&_button]:p-2 [&_button]:text-white [&_h2]:font-bold">
  <h1 className="text-2xl font-bold">Finans · Banka İtirazları</h1>
  {inbox.error?<p role="alert">Test uyarıları okunamadı.</p>:!!inbox.data?.length&&<section><h2>TEST finans bildirimleri</h2>{inbox.data.map(i=><p key={i.watch_ref+i.level}>{time(i.delivered_at)} · {i.level} · {i.watch_ref}</p>)}</section>}
  <G3Review issues={issues.data??[]} now={Date.now()}/>
- {result&&<p role="status">{result==='ok'?'Kayıt işlendi.':'İşlem doğrulanamadı. Yeniden göndermeden kayıtları kontrol edin.'}</p>}
+ {flash&&<FinanceResultBanner tone={REFUSED.has(flash.code)?'refused':flash.code==='ok'?'ok':'info'}>
+  <strong>{decisionText(flash.code)}</strong>
+  {flash.decision&&<> Karar {flash.decision.slice(0,8)} · Güncel durum: {decisionText(phase(flash.decision))}</>}
+ </FinanceResultBanner>}
  <section><h2>Yeni banka itirazı</h2><form action={decide}>{payment}<input name="reference" required placeholder="Banka referansı"/>
  <label>Son savunma zamanı (Türkiye) <input name="deadline" type="datetime-local" required/></label>{note}<button name="action" value="open">İtiraz kaydet</button></form></section>
  {cases.data?.map(c=>{
@@ -68,12 +115,28 @@ export default async function Finance({searchParams}:{searchParams:Promise<{resu
  {active&&<form action={decide}><input type="hidden" name="case" value={c.id}/>{note}
  <button name="action" value="evidence">Kanıt kaydet</button>
  <button name="action" value="won">Kazanıldı</button><button name="action" value="lost">Kaybedildi</button><button name="action" value="cancelled">İptal edildi</button></form>}</section>})}
- <section><h2>Şikâyet incelemesi · İade kararı</h2><Link className="underline" href="/admin/sikayetler">Şikâyetleri ve kanıtları incele</Link><p>İade onayı Sandbox işlemini başlatır. Tam iade için yalnızca kalan tutarı girin. Ret için tutarı 0 girin.</p>
- <form action={decide}><input required name="complaint" placeholder="İncelenen şikâyet kimliği"/>{payment}{note}
- <button name="action" value="refund">Kısmi iadeyi onayla</button>
- <label>Önceki doğrulanmış iadeler toplamı (TL)<input name="prior" required defaultValue="0"/></label>
- <button name="action" value="full">Kalan tutarın tamamını iade et</button><button name="action" value="reject">İadeyi reddet</button></form>
- {decisions.data?.map(d=><p key={d.id}>{d.complaint_id} · {d.amount_minor/100} TL · {d.reason} · {d.amount_minor===0?'Ret':journal.data?.some(j=>j.decision_id===d.id)?'Doğrulandı':claims.data?.some(c=>c.decision_id===d.id)?'İnceleme gerekli. Aktarım, iade veya satıcı kesintisi doğrulanmadı. Tekrar göndermeyin.':'Aktarım doğrulaması bekleniyor'}</p>)}</section>
+ <section><h2>Şikâyet incelemesi · İade kararı</h2><Link className="underline" href="/admin/sikayetler">Şikâyetleri ve kanıtları incele</Link>
+ <p>Kural: bir siparişte doğrudan tam iade veya yalnız bir kısmi iade yapılabilir. Kısmi iadeden sonra yalnız kalan tutarın tamamı iade edilebilir; tam iadeden sonra yeni iade yapılamaz. İade onayı Sandbox işlemini başlatır.</p>
+ <form method="get" action="/admin/finans"><input name="payment" required defaultValue={isUuid(lookup)?lookup:''} placeholder="Ödeme kimliği"/><button>Sipariş iade durumunu aç</button></form>
+ {isUuid(lookup)&&(!b?<p role="alert">Ödemenin iade durumu okunamadı.</p>:<div className="grid gap-2 border-t pt-3">
+  <p>Ödeme {lookup} · Durum {b.status} · <Link className="underline" href={'/admin/talepler/'+b.serviceRequestId}>Sipariş</Link></p>
+  <p>Tahsilat {tlMinor(b.capturedMinor)} · Önceki doğrulanmış iadeler {tlMinor(b.priorMinor)} · Kalan iade edilebilir {tlMinor(b.remainingMinor)}</p>
+  {b.fullyRefunded?<p><strong>{RESULT_TEXT.fully_refunded}</strong></p>
+  :b.pending?<p><strong>{RESULT_TEXT.hold}</strong></p>
+  :<form action={decide}><input type="hidden" name="payment" value={lookup}/><input required name="complaint" placeholder="İncelenen şikâyet kimliği"/>{note}
+   {b.partialUsed?<>
+    <p><strong>Bu siparişte kısmi iade yapıldı ({tlMinor(b.priorMinor)}). İkinci kısmi iade yapılamaz.</strong></p>
+    <input type="hidden" name="amount" value={(b.remainingMinor/100).toFixed(2)}/>
+    <FinanceSubmit name="action" value="full">Kalan tutarın tamamını iade et ({tlMinor(b.remainingMinor)})</FinanceSubmit></>
+   :<>{amountOnly}<FinanceSubmit name="action" value="refund">Kısmi iadeyi onayla</FinanceSubmit></>}
+  </form>}
+  {!b.fullyRefunded&&!b.pending&&!b.partialUsed&&<form action={decide}><input type="hidden" name="payment" value={lookup}/><input required name="complaint" placeholder="İncelenen şikâyet kimliği"/>{note}
+   <input type="hidden" name="amount" value={(b.remainingMinor/100).toFixed(2)}/>
+   <FinanceSubmit name="action" value="full">Tamamını iade et ({tlMinor(b.remainingMinor)})</FinanceSubmit></form>}
+  {!b.fullyRefunded&&<form action={decide}><input type="hidden" name="payment" value={lookup}/><input type="hidden" name="amount" value="0"/><input required name="complaint" placeholder="İncelenen şikâyet kimliği"/>{note}
+   <FinanceSubmit name="action" value="reject">İadeyi reddet</FinanceSubmit></form>}
+ </div>)}
+ {decisions.data?.map(d=><p key={d.id}>{d.complaint_id} · {d.amount_minor/100} TL {d.amount_minor>0&&(d.g7_full?'(tam iade)':'(kısmi iade)')} · {d.reason} · {d.amount_minor===0?'Ret':decisionText(phase(d.id))}</p>)}</section>
  <section><h2>Takılı iadeler · Kurtarma</h2><p>Belirsiz bir iade asla otomatik tekrar gönderilmez. Kilit yalnız imzalı sağlayıcı sonucuyla çözülür.</p>
  {recovery.error?<p role="alert">Kurtarma listesi okunamadı.</p>:!recovery.data?.length?<p>Takılı iade yok.</p>:recovery.data.map(r=><div key={r.decision_id} className="border-t py-2">
  <p><Link className="underline" href={'/admin/talepler/'+r.service_request_id}>Sipariş {r.service_request_id}</Link> · Karar {r.decision_id}</p>

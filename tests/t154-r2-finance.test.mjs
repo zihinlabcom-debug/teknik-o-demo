@@ -55,7 +55,7 @@ const admin={id:uuid,role:'admin'};
 function submit(action,data={},actor=admin){
  const f=new FormData();
  for(const [k,v] of Object.entries({action,case:uuid,payment:uuid,complaint:uuid,reference:'test-ref',amount:'20,05',deadline:'2027-01-01T10:00',note:'İnceleme gerekçesi',...data}))f.set(k,v);
- return financeCommand(actor,f);
+ return financeCommand(actor,f,{priorMinor:0,remainingMinor:10000});
 }
 test('D10 server action authenticates, no client actor override, rejects invalid amount, deadline and outcome',()=>{
  for(const role of ['customer','technician',''])assert.throws(()=>submit('open',{}, {id:uuid,role}),/forbidden/);
@@ -78,7 +78,7 @@ test('D05 explicit decision and rejection',()=>{
 });
 test('D10/C01 screens bind server actions, scoped price, fee and evidence fields',()=>{
  const page=readFileSync('apps/admin/src/app/admin/finans/page.tsx','utf8');
- assert.match(page,/use server[\s\S]+requireRole\('admin'\)[\s\S]+financeCommand\(actor,form\)/);
+ assert.match(page,/use server[\s\S]+requireRole\('admin'\)[\s\S]+financeCommand\(actor,form,balance\)/);
  for(const word of ['evidence_note','financial_effect','response_deadline','action={decide}','48 saat'])assert.ok(page.includes(word));
  assert.match(readFileSync('apps/customer/src/app/musteri/taleplerim/[id]/page.tsx','utf8'),/report_version[\s\S]*voided_at[\s\S]*Nihai hizmet bedeli/);
 });

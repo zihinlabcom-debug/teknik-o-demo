@@ -1,4 +1,6 @@
-export function financeCommand(actor:{id:string;role:string},form:FormData){
+// T154 G10: refund figures come from the server-side balance (booked refunds), never from the form.
+export type RefundBalance={priorMinor:number;remainingMinor:number};
+export function financeCommand(actor:{id:string;role:string},form:FormData,balance?:RefundBalance){
  if(actor.role!=='admin')throw Error('forbidden');
  const field=(k:string)=>String(form.get(k)??'').trim();
  const id=(k:string)=>{
@@ -15,10 +17,15 @@ export function financeCommand(actor:{id:string;role:string},form:FormData){
  if(!/^\d{1,10}(\.\d{1,2})?$/.test(amount))throw Error('amount');
  const p_intent_id=id('payment');
  if(action==='refund'||action==='full'){
-  const prior=field('prior').replace(',','.')||'0';
-  if(!/^\d{1,10}(\.\d{1,2})?$/.test(prior)||Number(amount)<=0)throw Error('amount');
+  if(!balance||!Number.isSafeInteger(balance.priorMinor)||!Number.isSafeInteger(balance.remainingMinor))throw Error('balance');
+  const minor=Math.round(Number(amount)*100);
+  if(minor<=0)throw Error('amount');
+  // The full button carries the remaining amount the admin saw; a different server figure means a stale screen.
+  if(action==='full'&&minor!==balance.remainingMinor)throw Error('stale');
+  if(action==='refund'&&minor>balance.remainingMinor)throw Error('exceeds');
+  if(action==='refund'&&minor===balance.remainingMinor)throw Error('use_full');
   return {rpc:'t154_decide_reviewed',args:{p_admin_id:actor.id,p_complaint_id:id('complaint'),p_intent_id,
-    p_minor:Math.round(Number(amount)*100),p_prior:Math.round(Number(prior)*100),p_full:action==='full',p_reason:note}};
+    p_minor:minor,p_prior:balance.priorMinor,p_full:action==='full',p_reason:note}};
  }
  if(action==='reject'){
   if((action==='reject')!==(Number(amount)===0))throw Error('amount');
