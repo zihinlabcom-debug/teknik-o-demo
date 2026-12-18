@@ -326,6 +326,38 @@
    "md5_statements": "630e001e0756441ebc70005f78114a27",
    "file": "history/20261220180000_t154_tick_prepare.json",
    "repo_migration": "supabase/migrations/20261220180000_t154_tick_prepare.sql"
+  },
+  {
+   "version": "20261221100000",
+   "name": "t154_g10_f01_provider_precision",
+   "statements": 1,
+   "md5_statements": "e8db930480af058038c6e0d294de80eb",
+   "file": "history/20261221100000_t154_g10_f01_provider_precision.json",
+   "repo_migration": "supabase/migrations/20261221100000_t154_g10_f01_provider_precision.sql"
+  },
+  {
+   "version": "20261221110000",
+   "name": "t154_g10_f04_auto_scope",
+   "statements": 1,
+   "md5_statements": "41116deeaceb34c454523c5dbb3ed66d",
+   "file": "history/20261221110000_t154_g10_f04_auto_scope.json",
+   "repo_migration": "supabase/migrations/20261221110000_t154_g10_f04_auto_scope.sql"
+  },
+  {
+   "version": "20261221120000",
+   "name": "t154_g10_f02_f03_f05_refund_recovery",
+   "statements": 1,
+   "md5_statements": "dd53accd2c019ecd46d06ce527da9cf9",
+   "file": "history/20261221120000_t154_g10_f02_f03_f05_refund_recovery.json",
+   "repo_migration": "supabase/migrations/20261221120000_t154_g10_f02_f03_f05_refund_recovery.sql"
+  },
+  {
+   "version": "20261221130000",
+   "name": "t154_g10_f03_legacy_label",
+   "statements": 1,
+   "md5_statements": "00447c6890cab3488cfa14d28e94808d",
+   "file": "history/20261221130000_t154_g10_f03_legacy_label.json",
+   "repo_migration": "supabase/migrations/20261221130000_t154_g10_f03_legacy_label.sql"
   }
  ]
 }

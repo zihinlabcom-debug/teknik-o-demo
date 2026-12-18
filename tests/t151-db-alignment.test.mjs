@@ -15,9 +15,9 @@ const migrations=fs.readdirSync(path.join(repo,'supabase/migrations')).filter(f=
 const mig=f=>path.join(repo,'supabase/migrations',f);
 const refusal=(fn,code)=>assert.throws(fn,e=>e instanceof GuardRefusal&&e.code===code,`expected ${code}`);
 
-test('hosted TEST history: 39 byte-exact records whose md5 matches the manifest (14 at T151 + approved T152, T154 A1, T154 A3, T154 A5, T154 A6, T154 S1 T154 S1 recovery and ten T154 G2 applies and F1.1 + G7 + G8)', ()=>{
+test('hosted TEST history: 43 byte-exact records whose md5 matches the manifest (14 at T151 + approved T152, T154 A1, T154 A3, T154 A5, T154 A6, T154 S1 T154 S1 recovery and ten T154 G2 applies and F1.1 + G7 + G8 + G10)', ()=>{
   assert.equal(manifest.project_ref,TEST_REF);
-  assert.equal(manifest.history.length,39);
+  assert.equal(manifest.history.length,43);
   assert.equal(manifest.history[13].version,'20261211150000');
   assert.equal(manifest.history[14].version,'20261211160000');
   assert.equal(manifest.history[15].version,'20261212100000');
@@ -34,6 +34,7 @@ test('hosted TEST history: 39 byte-exact records whose md5 matches the manifest 
   assert.equal(manifest.history[36].version,'20261220160000');
   assert.equal(manifest.history[37].version,'20261220170000');
   assert.equal(manifest.history[38].version,'20261220180000');
+  for(let i=0;i<4;i++) assert.equal(manifest.history[39+i].version,'20261221'+(10+i)+'0000');
   for(const e of manifest.history){
     const st=JSON.parse(fs.readFileSync(path.join(repo,'supabase/hosted-test',e.file),'utf8'));
     assert.equal(md5(st.join('\n;\n')),e.md5_statements,e.file);
@@ -76,8 +77,9 @@ const APPLIED_AFTER_T151=['20261211160000_t152_revoke_app_role_table_maintenance
   '20261219160000_t154_g1_daily_reconciliation.sql',
   '20261219170000_t154_r2_c06_cancel_lock_after_acceptance.sql',
   '20261219180000_t154_r2_c01_lower_final_price.sql',
-  '20261219190000_t154_r2_marketplace_adjustments.sql','20261220110000_t154_f11_capture_reservation.sql','20261220120000_t154_reviewed_refund_fence.sql','20261220130000_t154_net_entitlement.sql','20261220140000_t154_extra_target.sql','20261220150000_t154_watch_inbox.sql','20261220160000_t154_event_day_fees.sql','20261220170000_t154_dispatch_fence.sql','20261220180000_t154_tick_prepare.sql'];
-test('migration accounting: all 129 repo files are either applied on TEST (10 + 1 T152 + 1 T154 A1 + 1 T154 A3 + 1 T154 A5 + 1 T154 A6 + 1 T154 S1 + 1 T154 S1 recovery + 10 T154 G2 + 1 F1.1 + G7 + G8) or legacy (94), none unaccounted', ()=>{
+  '20261219190000_t154_r2_marketplace_adjustments.sql','20261220110000_t154_f11_capture_reservation.sql','20261220120000_t154_reviewed_refund_fence.sql','20261220130000_t154_net_entitlement.sql','20261220140000_t154_extra_target.sql','20261220150000_t154_watch_inbox.sql','20261220160000_t154_event_day_fees.sql','20261220170000_t154_dispatch_fence.sql','20261220180000_t154_tick_prepare.sql',
+  '20261221100000_t154_g10_f01_provider_precision.sql','20261221110000_t154_g10_f04_auto_scope.sql','20261221120000_t154_g10_f02_f03_f05_refund_recovery.sql','20261221130000_t154_g10_f03_legacy_label.sql'];
+test('migration accounting: all 133 repo files are either applied on TEST (10 + 1 T152 + 1 T154 A1 + 1 T154 A3 + 1 T154 A5 + 1 T154 A6 + 1 T154 S1 + 1 T154 S1 recovery + 10 T154 G2 + 1 F1.1 + G7 + G8 + G10) or legacy (94), none unaccounted', ()=>{
   assert.equal(migrations.length,104+APPLIED_AFTER_T151.length+PENDING_AFTER_HEAD.length);
   for(const f of PENDING_AFTER_HEAD){
     assert.ok(migrations.includes(f),f);
@@ -97,7 +99,7 @@ test('migration accounting: all 129 repo files are either applied on TEST (10 + 
 test('guard: matching TEST history yields a dry-run plan with nothing to apply', ()=>{
   const r=evaluate({manifest,projectRef:TEST_REF,linkedRef:TEST_REF,snapshot:liveSnapshot()});
   assert.equal(r.status,'allowed'); assert.equal(r.mode,'dry-run'); assert.deepEqual(r.pending,[]);
-  assert.equal(r.history_head,'20261220180000');
+  assert.equal(r.history_head,'20261221130000');
   assert.equal(evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),ci:true}).mode,'ci-read-only');
 });
 
@@ -123,19 +125,19 @@ test('guard: pending files must be new, ordered, inside supabase/migrations and 
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'t151-guard-'));
   try{
     const w=(n,sql)=>{fs.writeFileSync(path.join(dir,n),sql);return path.join(dir,n);};
-    const ok1=w('20261221000000_t152_example.sql','begin;\ncreate table public.t152_x(id int);\ncommit;\n');
-    const ok2=w('20261221000001_t152_example2.sql','select 1;\n');
+    const ok1=w('20261222000000_t152_example.sql','begin;\ncreate table public.t152_x(id int);\ncommit;\n');
+    const ok2=w('20261222000001_t152_example2.sql','select 1;\n');
     const r=evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[ok1,ok2],migrationsDir:dir});
-    assert.deepEqual(r.pending.map(p=>p.version),['20261221000000','20261221000001']);
+    assert.deepEqual(r.pending.map(p=>p.version),['20261222000000','20261222000001']);
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[ok2,ok1],migrationsDir:dir}),'T151_PENDING_REFUSED');
-    const seed=w('20261221000002_t152_seed.sql','insert into public.boiler_fault_candidates(id) values (gen_random_uuid());\n');
+    const seed=w('20261222000002_t152_seed.sql','insert into public.boiler_fault_candidates(id) values (gen_random_uuid());\n');
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[seed],migrationsDir:dir}),'T151_SEED_IN_SCHEMA');
-    const city=w('20261221000003_t152_city.sql','INSERT INTO cities (name) VALUES (\'x\');\n');
+    const city=w('20261222000003_t152_city.sql','INSERT INTO cities (name) VALUES (\'x\');\n');
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[city],migrationsDir:dir}),'T151_SEED_IN_SCHEMA');
     const badName=w('t152.sql','select 1;');
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[badName],migrationsDir:dir}),'T151_PENDING_REFUSED');
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[ok1]}),'T151_PENDING_REFUSED'); // outside supabase/migrations
-    refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[path.join(dir,'20261221000009_missing.sql')],migrationsDir:dir}),'T151_PENDING_REFUSED');
+    refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[path.join(dir,'20261222000009_missing.sql')],migrationsDir:dir}),'T151_PENDING_REFUSED');
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
