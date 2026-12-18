@@ -54,8 +54,11 @@ async function prepareShare(i:Instruction,market:Ports['market'],mark?:Mark){
  await mark?.('share_updating',{before});
  const update=keys(i,'update');
  const response=await market.itemUpdate({...update,paymentTransactionId:i.paymentTransactionId,subMerchantKey:i.targetKey,subMerchantPrice:amount(i.targetMinor)});
- if(response.operationId!==update.operationId||response.paymentTransactionId!==i.paymentTransactionId||
-    response.outcome!=='accepted_unverified'||!matches(await readShare(i,market,'confirm')))throw Error('update_unverified');
+ // The lock reason keeps the provider's own answer (code only, no payload) for the recovery view.
+ if(response.operationId!==update.operationId||response.paymentTransactionId!==i.paymentTransactionId||response.outcome!=='accepted_unverified')
+  throw Error(('update_refused:'+response.outcome+':'+String(response.errorCode??'')).replace(/[^\w:.-]/g,'').slice(0,64));
+ const confirmed=await readShare(i,market,'confirm');
+ if(!matches(confirmed))throw Error(('update_unverified:'+confirmed.subMerchantPriceMinor+'/'+confirmed.subMerchantPayoutMinor).slice(0,64));
  await mark?.('share_confirmed',{share:String(target),before});
 }
 const review={state:'review'} as const;
@@ -83,7 +86,11 @@ export async function executeReviewedRefund(actor:{id:string;role:string},decisi
   // This committed, non-replayable claim also owns any preceding item mutation.
   if(before.transfer!=='transferred'&&!i.full)await prepareShare(i,port.market,port.mark);
   return await dispatchRefund(i,decisionId,claim.claimToken,ip,port,before.transfer);
- }catch{return review;}
+ }catch(error){
+  // F03: a stop after the claim is recorded with its reason; the committed stage decides what may follow.
+  await port.mark?.('review',{reason:error instanceof Error?error.message.slice(0,64):'execute_review'}).catch(()=>undefined);
+  return review;
+ }
 }
 function checkInstruction(i:Instruction){
  if(!Number.isSafeInteger(i.capturedMinor)||!Number.isSafeInteger(i.priorMinor)||i.priorMinor<0||i.priorMinor>=i.capturedMinor)return false;

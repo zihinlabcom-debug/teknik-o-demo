@@ -152,3 +152,17 @@ test('G10-F01-F02 imzalı S1 sağlayıcı değeri (1351.50000006) pay doğrulama
  const item=await readShare(instruction,market,'confirm');
  assert.equal(item.subMerchantPriceMinor,135150n);assert.equal(item.subMerchantPayoutMinor,135150n);
 });
+
+test('G10-F03-2 TEST C bulgusu: pay güncellemesi reddedilirse iade gönderilmez, kilit nedeni sağlayıcı koduyla kaydedilir',async()=>{
+ const s=scenario();
+ s.ports.market.itemUpdate=async req=>{s.events.push(['update',req.subMerchantPrice]);return {...req,outcome:'declined',errorCode:'10001'};};
+ assert.equal(await s.run(),'review');
+ assert.equal(s.refunds(),0);
+ assert.equal(s.share(),185150n);
+ assert.deepEqual(s.marks.at(-1),['review',{reason:'update_refused:declined:10001'}]);
+ const t=scenario();
+ t.ports.market.itemUpdate=async req=>({...req,outcome:'accepted_unverified'}); // accepted but not applied
+ assert.equal(await t.run(),'review');
+ assert.equal(t.refunds(),0);
+ assert.deepEqual(t.marks.at(-1),['review',{reason:'update_unverified:185150/185150'}]);
+});
