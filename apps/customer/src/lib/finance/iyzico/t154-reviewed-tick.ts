@@ -25,14 +25,6 @@ export async function runReviewedTick(db:SupabaseClient,env=process.env){
   if(r.error)throw Error('review_step_failed');
   return r.data;
  };
- // Temporary TEST probe. Only this new synthetic payment, never request-controlled.
- const probe=(i:Instruction|undefined)=>env.VERCEL_ENV==='preview'&&
-  env.VERCEL_GIT_COMMIT_REF==='codex/t112-native-mobile'&&
-  config.baseUrl==='https://sandbox-api.iyzipay.com'&&
-  Date.now()<Date.parse('2026-12-18T19:00:00Z')&&
-  i?.intentId==='b74ff68f-c48f-4620-a300-1310e2388b5f'&&
-  i.refundKey===decision&&i.full===false&&i.priorMinor===0&&
-  i.amountMinor===30000&&i.capturedMinor===264500&&i.approved===false;
  const port:ReviewedPorts['db']={async query(statement,args){
   if(statement.startsWith('select exists('))return {rows:[{enabled:await step('runtime')}]};
   if(statement.includes('t154_refund_instruction(')){
@@ -42,12 +34,6 @@ export async function runReviewedTick(db:SupabaseClient,env=process.env){
   if(statement.includes('t154_claim_reviewed('))return {rows:[{claim:await step('claim')}]};
   if(statement.includes('t154_apply_reviewed(')){
    const proof=JSON.parse(String(args[3]));
-   // Simulate loss at the persistence boundary only after verified Sandbox success.
-   // The dispatch marker remains committed. Do not retry or fabricate a receipt.
-   if(next.data.mode==='resume'&&probe(instruction)&&proof.signatureVerified===true&&
-      proof.outcome==='succeeded'&&proof.operationId===instruction?.operationId){
-    throw Error('TEST_signed_reply_interrupted_before_apply');
-   }
    const input={token:args[1],proof:{provider:proof.provider,operation:proof.operation,operationId:proof.operationId,
     conversationId:proof.conversationId,signatureVerified:proof.signatureVerified,outcome:proof.outcome,
     paymentId:proof.paymentId,paymentTransactionId:proof.paymentTransactionId,money:proof.money}};
@@ -64,12 +50,7 @@ export async function runReviewedTick(db:SupabaseClient,env=process.env){
    operation:args[1],transfer:args[2],deduction:args[3],reference:args[4],remaining:args[5],item:instruction?.paymentTransactionId})}]};
   throw Error('unsupported_step');
  }};
- const mark:Mark=async(stage,input={})=>{
-  await step('mark',{...input,stage});
-  // Abort only the initial worker after the durable checkpoint, before dispatch.
-  if(stage==='share_confirmed'&&next.data.mode==='fresh'&&probe(instruction))
-   throw Error('TEST_worker_interrupted_after_share');
- };
+ const mark:Mark=async(stage,input={})=>{await step('mark',{...input,stage});};
  const evidence:ReviewedPorts['evidence']=async(paymentTransactionId,operationId,phase)=>{
   const i=instruction;
   if(!i||i.approved||i.paymentTransactionId!==paymentTransactionId||operationId!==i.operationId||
