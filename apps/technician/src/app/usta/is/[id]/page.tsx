@@ -74,7 +74,7 @@ export default async function ProviderJobDetail({params}:{params:Promise<{id:str
 
     <PanelCard title="Randevu">
       <div className="space-y-4">
-        {d.appointments.length?<div className="space-y-2">{d.appointments.map(appointment=><div key={appointment.id} className="flex items-center justify-between gap-3 rounded-xl bg-[#F5F7FA] p-3 text-sm"><span>{new Date(appointment.starts_at).toLocaleString('tr-TR',{dateStyle:'medium',timeStyle:'short'})}</span><StatusBadge value={appointment.status}/></div>)}</div>:<EmptyPanelState>Henüz randevu bulunmuyor.</EmptyPanelState>}
+        {d.appointments.length?<div className="space-y-2">{d.appointments.map(appointment=><div key={appointment.id} className="flex items-center justify-between gap-3 rounded-xl bg-[#F5F7FA] p-3 text-sm"><span>{new Date(appointment.starts_at).toLocaleString('tr-TR',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Istanbul'})}</span><StatusBadge value={appointment.status}/></div>)}</div>:<EmptyPanelState>Henüz randevu bulunmuyor.</EmptyPanelState>}
         {canCreateAppointment&&requestMode==='scheduled'&&requestedDate&&<TechnicianAppointmentForm jobId={d.id} mode="scheduled" requestedDate={requestedDate} assignedAt={d.assigned_at}/>}
         {canCreateAppointment&&requestMode==='immediate'&&<TechnicianAppointmentForm jobId={d.id} mode="immediate" requestedDate={null} assignedAt={d.assigned_at}/>}
         {canCreateAppointment&&requestMode==='scheduled'&&!requestedDate&&<p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800">Müşterinin seçtiği hizmet tarihi bulunamadığı için randevu oluşturulamaz.</p>}
@@ -82,7 +82,7 @@ export default async function ProviderJobDetail({params}:{params:Promise<{id:str
     </PanelCard>
 
     <PanelCard title="İşlem geçmişi">
-      {!timeline.length?<EmptyPanelState>Henüz işlem kaydı bulunmuyor.</EmptyPanelState>:<ol className="space-y-4">{timeline.map((event,index)=><li key={`${event.at}-${event.label}`} className="relative pl-8"><span className="absolute left-0 top-1 grid size-5 place-items-center rounded-full bg-[#C86B32] text-[10px] font-bold text-white">{index+1}</span>{index<timeline.length-1&&<span className="absolute bottom-[-18px] left-[9px] top-6 w-px bg-[#D8E1EB]"/>}<p className="text-sm font-extrabold text-[#082B4C]">{event.label}</p><p className="mt-1 text-xs leading-5 text-slate-500">{new Date(event.at).toLocaleString('tr-TR',{dateStyle:'medium',timeStyle:'short'})} · {event.detail}</p></li>)}</ol>}
+      {!timeline.length?<EmptyPanelState>Henüz işlem kaydı bulunmuyor.</EmptyPanelState>:<ol className="space-y-4">{timeline.map((event,index)=><li key={`${event.at}-${event.label}`} className="relative pl-8"><span className="absolute left-0 top-1 grid size-5 place-items-center rounded-full bg-[#C86B32] text-[10px] font-bold text-white">{index+1}</span>{index<timeline.length-1&&<span className="absolute bottom-[-18px] left-[9px] top-6 w-px bg-[#D8E1EB]"/>}<p className="text-sm font-extrabold text-[#082B4C]">{event.label}</p><p className="mt-1 text-xs leading-5 text-slate-500">{new Date(event.at).toLocaleString('tr-TR',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Istanbul'})} · {event.detail}</p></li>)}</ol>}
     </PanelCard>
 
     <T100ServiceActions key={JSON.stringify(lifecycle)} role="technician" requestId={d.service_request_id} jobId={id} initialState={lifecycle}/>

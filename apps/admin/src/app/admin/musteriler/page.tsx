@@ -18,6 +18,6 @@ export default async function AdminCustomers(){
         <div className="mt-3 grid gap-2 text-sm md:grid-cols-3">
           {customer.addresses.map(address=><p key={address.profile_slot??address.label} className="rounded-lg bg-slate-50 p-3"><strong>{address.label??'Adres'}:</strong> {address.city??''} / {address.district??''}<br/>{address.address_line??''}</p>)}
         </div>
-        <p className="mt-3 text-sm text-slate-600">Kayıt: {new Date(customer.created_at).toLocaleDateString('tr-TR')} · Toplam talep: {customer.totalRequests} · Tamamlanan: {customer.completedRequests}</p>
+        <p className="mt-3 text-sm text-slate-600">Kayıt: {new Date(customer.created_at).toLocaleDateString('tr-TR',{timeZone:'Europe/Istanbul'})} · Toplam talep: {customer.totalRequests} · Tamamlanan: {customer.completedRequests}</p>
       </section>)}</div>}</PanelCard></>;
 }

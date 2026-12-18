@@ -17,7 +17,7 @@ export default async function AdminExtraCosts(){
     <p className="mt-1 text-slate-600">{cost.reason}</p>
     {finance&&<div className={`mt-3 rounded-xl border p-3 ${finance.workPaused?'border-amber-300 bg-amber-50':'border-slate-200 bg-slate-50'}`}>
      <p className="font-bold">{t142CostLabel(finance.financeState)}</p>
-     {finance.reviewDeadline&&<><p className="mt-1">Son karar zamanı: {new Date(finance.reviewDeadline).toLocaleString('tr-TR')}</p><p className="mt-1 font-semibold">{t142DeadlineLabel(finance.reviewDeadline)}</p></>}
+     {finance.reviewDeadline&&<><p className="mt-1">Son karar zamanı: {new Date(finance.reviewDeadline).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</p><p className="mt-1 font-semibold">{t142DeadlineLabel(finance.reviewDeadline)}</p></>}
      {finance.financeActionAmount!==null&&<p className="mt-1">Finans işlem tutarı: {String(finance.financeActionAmount)} TRY</p>}
     </div>}
     {evidence.map(item=><a key={item.id} href={`/api/admin/stage10/evidence/${item.id}`} className="mr-3 mt-2 inline-block font-bold text-[#A94D18]">{item.original_file_name}</a>)}

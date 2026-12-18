@@ -11,7 +11,7 @@ const ISSUE_LABELS:Record<string,string>={marketplace_registration_stuck:'Kalem 
   marketplace_payout_mismatch:'Hak ediş tutarı veya hedef uyuşmuyor'};
 
 const tl=(minor:number|null)=>minor===null?'—':`${(minor/100).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})} TRY`;
-const at=(v:string|null)=>v?new Date(v).toLocaleString('tr-TR'):'—';
+const at=(v:string|null)=>v?new Date(v).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}):'—';
 
 function AssignmentCard({a}:{a:PayoutAssignmentRow}){
   const live=['planned','updating','updated','verified','approving'].includes(a.state);
