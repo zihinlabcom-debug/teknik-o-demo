@@ -329,6 +329,21 @@ export class IyzicoStage12Server {
     return this.reconcile(intentId,customerId,operationId);
   }
 
+  /** Fresh signed detail read for an uncertain cancel. This never retries the cancel or settles funds. */
+  async observeUnknownCancel(intentId:string,customerId:string,originalOperationId:string):Promise<IyzicoManagedResult>{
+    const scope=await this.context(intentId,customerId);
+    if(!scope.paymentId)throw new Error('iyzico_stage12_payment_reference_missing');
+    const store=this.repository.store(scope);
+    const original=await store.get(originalOperationId);
+    if(!original||original.operation!=='cancel'||original.state!=='unknown'||
+      original.paymentId!==scope.paymentId||original.money.amount!==scope.amount)
+      throw new Error('iyzico_stage12_cancel_not_observable');
+    const keys=stage12IyzicoOperationKeys(scope,'retrieve',`${originalOperationId}:cancel-check:${randomUUID()}`);
+    return new IyzicoOperationManager(this.adapter,store).retrieve({
+      ...keys,amount:scope.amount,currency:scope.currency,paymentId:scope.paymentId,basketId:scope.basketId,
+    });
+  }
+
   // Read-only provider evidence retrieval; no settlement or payment replay.
   async reconcileEvidence(
     intentId:string,customerId:string,originalOperationId:string,

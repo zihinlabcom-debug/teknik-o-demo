@@ -2,6 +2,7 @@ import 'server-only';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {t100Rpc,type T100Db} from './t100-rpc';
 import {processT100Finalization,processT103Finalization,processT142AdditionalFinanceAction} from './t100-finance-server';
+import {createIyzicoStage12Server} from '../../apps/customer/src/lib/finance/iyzico/iyzico-stage12-factory';
 export type T100ProcessingOutcome={state:string;code?:string};
 function outcome(value:unknown):T100ProcessingOutcome{if(typeof value==='string')return {state:value};if(value&&typeof value==='object'&&typeof (value as T100ProcessingOutcome).state==='string')return value as T100ProcessingOutcome;throw new Error('processing_failed');}
 export async function processRequestFinalization(db:SupabaseClient,requestId:string):Promise<T100ProcessingOutcome>{
@@ -56,5 +57,24 @@ export async function runT100Tick(db:SupabaseClient,deadline=Infinity,batchTest=
     else result.pending++;
    }catch{result.errors++;}
   }
-  result.unresolved=result.checked+result.additionalChecked-result.verified;return result;
+  let cancelProbes=0;
+  if(batchTest&&Date.now()<deadline){
+   const probes=await t100Rpc(rpc,'t154_claim_unknown_cancels',{p_limit:1});
+   if(!Array.isArray(probes))throw new Error('t154_cancel_probe_queue_failed');
+   for(const probe of probes){
+    try{
+     const p=probe as {id:string;intentId:string;customerId:string;operationId:string};
+     const observed=await createIyzicoStage12Server().observeUnknownCancel(p.intentId,p.customerId,p.operationId);
+     const evidence=observed.result;
+     await t100Rpc(rpc,'t154_record_cancel_observation',{
+      p_id:p.id,p_probe:evidence.operationId,p_outcome:evidence.outcome,
+      p_phase:evidence.providerPhase??null,p_signed:evidence.signatureVerified===true,
+      p_error:evidence.errorCode??null,
+     });
+     cancelProbes++;
+    }catch{result.errors++;}
+   }
+  }
+  result.unresolved=result.checked+result.additionalChecked-result.verified;
+  return {...result,cancelProbes};
 }
