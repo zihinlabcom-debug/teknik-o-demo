@@ -23,6 +23,9 @@ begin
  perform pg_temp.assert_true(public.t154_test_watch()=0,'duplicate');
  update public.finance_reconciliation_issues set status='resolved',resolved_at=clock_timestamp() where intent_id=i;
  perform public.t154_test_watch();
+ perform pg_temp.assert_true(exists(select from public.t154_test_inbox where resolved_at is null),'G11: open until two quiet minutes');
+ update t100_private.g8_watch set last_seen=last_seen-interval '3 minutes' where intent_id=i;
+ perform public.t154_test_watch();
  perform pg_temp.assert_true(not exists(select from public.t154_test_inbox where resolved_at is null),'close');
 end $$;rollback;`);
 console.log('watch PASS');

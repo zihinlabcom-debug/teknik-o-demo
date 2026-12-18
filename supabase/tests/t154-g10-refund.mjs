@@ -157,6 +157,9 @@ scenario('F05 direct full refund: local payout and commission closed, provider s
   perform pg_temp.assert_true(exists(select from t100_private.g8_watch where intent_id='${id}' and ref like 'issue/%' and closed_at is null),'unbooked full close is still watched');
   update t100_private.g10_refund_progress set stage='booked' where decision_id=d;
   perform public.t154_test_watch();
+  perform pg_temp.assert_true(exists(select from t100_private.g8_watch where intent_id='${id}' and ref like 'issue/%' and closed_at is null),'G11: closes only after two quiet minutes');
+  update t100_private.g8_watch set last_seen=last_seen-interval '3 minutes' where intent_id='${id}' and ref like 'issue/%';
+  perform public.t154_test_watch();
   perform pg_temp.assert_true(not exists(select from t100_private.g8_watch where intent_id='${id}' and ref like 'issue/%' and closed_at is null),'watch closes after booking');
  end;
  perform pg_temp.assert_true(public.t154_payout_approve_gate(asg,pg_temp.h('synthetic-tech1-key-a5'),7000,7000,1) is not null,'no payout');
