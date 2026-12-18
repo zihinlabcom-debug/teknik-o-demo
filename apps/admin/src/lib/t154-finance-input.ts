@@ -20,6 +20,8 @@ export function financeCommand(actor:{id:string;role:string},form:FormData,balan
   if(!balance||!Number.isSafeInteger(balance.priorMinor)||!Number.isSafeInteger(balance.remainingMinor))throw Error('balance');
   const minor=Math.round(Number(amount)*100);
   if(minor<=0)throw Error('amount');
+  // Booked refunds already cover the whole capture: say so instead of a generic amount error.
+  if(balance.priorMinor>0&&balance.remainingMinor<=0)throw Error('fully_refunded');
   // The full button carries the remaining amount the admin saw; a different server figure means a stale screen.
   if(action==='full'&&minor!==balance.remainingMinor)throw Error('stale');
   if(action==='refund'&&minor>balance.remainingMinor)throw Error('exceeds');

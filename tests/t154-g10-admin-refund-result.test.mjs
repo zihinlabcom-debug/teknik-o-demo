@@ -21,6 +21,10 @@ test('G10 refund input: full refund must equal the server remaining amount (stal
  assert.deepEqual([r.args.p_minor,r.args.p_prior,r.args.p_full],[214500,50000,true]);
  assert.throws(()=>financeCommand(admin,form('full',{amount:'2145.00'}),bal(80000,184500)),/stale/);
  assert.throws(()=>financeCommand(admin,form('refund',{amount:'2645.01'}),bal(0,264500)),/exceeds/);
+ // G10 ek TEST 4 (Sandbox): after a full refund any amount is reported as fully refunded, not as an amount error.
+ assert.throws(()=>financeCommand(admin,form('refund',{amount:'100'}),bal(264500,0)),/fully_refunded/);
+ assert.throws(()=>financeCommand(admin,form('full',{amount:'2145.00'}),bal(264500,0)),/fully_refunded/);
+ assert.throws(()=>financeCommand(admin,form('refund',{amount:'100'}),bal(0,0)),/exceeds/,'nothing captured is not "fully refunded"');
  assert.throws(()=>financeCommand(admin,form('refund',{amount:'2645'}),bal(0,264500)),/use_full/);
  assert.throws(()=>financeCommand(admin,form('refund',{amount:'0'}),bal(0,264500)),/amount/);
  for(const role of ['customer','technician'])assert.throws(()=>financeCommand({id:uuid,role},form('refund'),bal(0,1)),/forbidden/);

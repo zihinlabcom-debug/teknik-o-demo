@@ -48,7 +48,7 @@ async function decide(form:FormData){
   }
  }catch(e){
   const m=e instanceof Error?e.message:'';
-  flash={code:m==='stale'?'stale':m==='exceeds'?'exceeds':m==='use_full'?'use_full':'rejected'};
+  flash={code:m==='stale'?'stale':m==='exceeds'?'exceeds':m==='use_full'?'use_full':m==='fully_refunded'?'fully_refunded':'rejected'};
  }
  await finish(flash,payment);
 }
