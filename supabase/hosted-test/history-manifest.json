@@ -398,6 +398,14 @@
    "md5_statements": "0302e14fd3e8ddce64e252c3094e4c68",
    "file": "history/20261222100000_t154_g11_f06_watch_dedupe.json",
    "repo_migration": "supabase/migrations/20261222100000_t154_g11_f06_watch_dedupe.sql"
+  },
+  {
+   "version": "20261222110000",
+   "name": "t154_g11_payout_gate_privilege",
+   "statements": 1,
+   "md5_statements": "1b326da72ec9df140a71514b4d3f528f",
+   "file": "history/20261222110000_t154_g11_payout_gate_privilege.json",
+   "repo_migration": "supabase/migrations/20261222110000_t154_g11_payout_gate_privilege.sql"
   }
  ]
 }
