@@ -3,6 +3,8 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import {t100Rpc,type T100Db} from './t100-rpc';
 import {processT100Finalization,processT103Finalization,processT142AdditionalFinanceAction} from './t100-finance-server';
 import {createIyzicoStage12Server} from '../../apps/customer/src/lib/finance/iyzico/iyzico-stage12-factory';
+import {parseIyzicoSandboxConfig} from '../../apps/customer/src/lib/finance/iyzico/iyzico-config-contract';
+import {readCancelReport} from '../../apps/customer/src/lib/finance/iyzico/iyzico-cancel-report';
 export type T100ProcessingOutcome={state:string;code?:string};
 function outcome(value:unknown):T100ProcessingOutcome{if(typeof value==='string')return {state:value};if(value&&typeof value==='object'&&typeof (value as T100ProcessingOutcome).state==='string')return value as T100ProcessingOutcome;throw new Error('processing_failed');}
 export async function processRequestFinalization(db:SupabaseClient,requestId:string):Promise<T100ProcessingOutcome>{
@@ -57,7 +59,7 @@ export async function runT100Tick(db:SupabaseClient,deadline=Infinity,batchTest=
     else result.pending++;
    }catch{result.errors++;}
   }
-  let cancelProbes=0;
+  let cancelProbes=0,cancelReportsClosed=0;
   if(batchTest&&Date.now()<deadline){
    const probes=await t100Rpc(rpc,'t154_claim_unknown_cancels',{p_limit:1});
    if(!Array.isArray(probes))throw new Error('t154_cancel_probe_queue_failed');
@@ -72,9 +74,24 @@ export async function runT100Tick(db:SupabaseClient,deadline=Infinity,batchTest=
       p_error:evidence.errorCode??null,
      });
      cancelProbes++;
+     // A signed detail result can still say PRE_AUTH after a successful cancel.
+     // Independently match the unsigned transaction detail and every daily page.
+     // A missing or contradictory report leaves the original unknown lock intact.
+     try{
+      const {data:original,error}=await db.from('finance_iyzico_operations')
+       .select('payment_id,conversation_id,amount,currency,service_request_id')
+       .eq('intent_id',p.intentId).eq('operation_id',p.operationId).maybeSingle();
+      if(error||!original)throw Error('cancel_operation_unavailable');
+      const evidence=await readCancelReport({paymentId:String(original.payment_id),
+       requestId:String(original.service_request_id),conversationId:String(original.conversation_id),
+       amountMinor:Math.round(Number(original.amount)*100),currency:original.currency},
+       parseIyzicoSandboxConfig(process.env));
+      const state=await t100Rpc(rpc,'t154_close_reported_cancel',{p_finalization:p.id,p_evidence:evidence});
+      if(state==='verified')cancelReportsClosed++;
+     }catch{/* No report proof means no financial closure or second cancel. */}
     }catch{result.errors++;}
    }
   }
   result.unresolved=result.checked+result.additionalChecked-result.verified;
-  return {...result,cancelProbes};
+  return {...result,cancelProbes,cancelReportsClosed};
 }
