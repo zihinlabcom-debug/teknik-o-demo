@@ -414,6 +414,14 @@
    "md5_statements": "72cf1543f302120262d6ef168d50a141",
    "file": "history/20261223100000_t154_g12_refund_report_evidence.json",
    "repo_migration": "supabase/migrations/20261223100000_t154_g12_refund_report_evidence.sql"
+  },
+  {
+   "version": "20261223110000",
+   "name": "t154_g12_pilot_scope",
+   "statements": 1,
+   "md5_statements": "812908cfebf1cf1d8207e1284caf5e39",
+   "file": "history/20261223110000_t154_g12_pilot_scope.json",
+   "repo_migration": "supabase/migrations/20261223110000_t154_g12_pilot_scope.sql"
   }
  ]
 }
