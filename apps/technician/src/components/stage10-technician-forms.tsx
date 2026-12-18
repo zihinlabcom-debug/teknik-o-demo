@@ -4,8 +4,9 @@ import {extraQuote} from '../lib/t154-extra';
 import {useState} from 'react';
 import {useRouter} from 'next/navigation';
 
-export function TechnicianCaseForm({kind,items}:{kind:'complaint'|'additional_cost';items:Array<{id:string;label:string}>}){
-  const pilot=kind==='additional_cost'&&process.env.NEXT_PUBLIC_T154_EXTRA_TEST==='true';
+export function TechnicianCaseForm({kind,items}:{kind:'complaint'|'additional_cost';items:Array<{id:string;label:string;g8?:boolean}>}){
+  const [selectedJob,setSelectedJob]=useState('');
+  const pilot=kind==='additional_cost'&&process.env.NEXT_PUBLIC_T154_EXTRA_TEST==='true'&&items.some(item=>item.id===selectedJob&&item.g8);
   const [value,setValue]=useState('');
   const quote=extraQuote(value);
   const router=useRouter();
@@ -26,8 +27,8 @@ export function TechnicianCaseForm({kind,items}:{kind:'complaint'|'additional_co
   }
 
   return <form action={submit} className="grid gap-4">
-    <label className="text-sm font-semibold">{kind==='complaint'?'Hizmet talebi':'Aktif iş'}<select name={kind==='complaint'?'requestId':'jobId'} required className="mt-1 block w-full rounded-xl border border-slate-300 bg-white p-3"><option value="">Seçin</option>{items.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-    {kind==='additional_cost'&&<label className="text-sm font-semibold">{pilot?'Hedef hakediş (TL)':'Talep edilen fark (TL)'}{pilot&&<><input type="hidden" name="targetMode" value="g8"/><output className="block">{quote?`Müşteri fiyatı ${(quote.sale/100).toFixed(2)} TL · Aracılık bedeli ${(quote.commission/100).toFixed(2)} TL`:'Geçerli hedef girin'}</output></>}<input onChange={e=>setValue(e.target.value)} name="amount" type="number" min="0.01" step="0.01" required className="mt-1 block w-full rounded-xl border border-slate-300 p-3"/></label>}
+    <label className="text-sm font-semibold">{kind==='complaint'?'Hizmet talebi':'Aktif iş'}<select name={kind==='complaint'?'requestId':'jobId'} required onChange={e=>{setSelectedJob(e.target.value);setValue('');}} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white p-3"><option value="">Seçin</option>{items.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+    {kind==='additional_cost'&&<label className="text-sm font-semibold">{pilot?'Hedef hakediş (TL)':'Talep edilen fark (TL)'}{pilot&&<><input type="hidden" name="targetMode" value="g8"/><output className="block">{quote?`Müşteri fiyatı ${(quote.sale/100).toFixed(2)} TL · Aracılık bedeli ${(quote.commission/100).toFixed(2)} TL`:'Geçerli hedef girin'}</output></>}<input key={selectedJob} onChange={e=>setValue(e.target.value)} name="amount" type="number" min="0.01" step="0.01" required className="mt-1 block w-full rounded-xl border border-slate-300 p-3"/></label>}
     <label className="text-sm font-semibold">{kind==='complaint'?'Açıklama':'Gerekçe'}<textarea name={kind==='complaint'?'description':'reason'} minLength={20} maxLength={1000} required className="mt-1 block min-h-28 w-full rounded-xl border border-slate-300 p-3"/></label>
     <label className="text-sm font-semibold">Kanıt dosyası (isteğe bağlı)<input name="evidence" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,application/pdf" className="mt-1 block w-full rounded-xl border border-slate-300 p-3"/></label>
     <button disabled={busy||!items.length} className="rounded-xl bg-[#C86B32] px-4 py-3 text-sm font-bold text-white shadow-sm disabled:opacity-50">{busy?'Gönderiliyor…':'Gönder'}</button>
