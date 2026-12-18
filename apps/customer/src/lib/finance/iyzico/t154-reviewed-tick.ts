@@ -5,7 +5,7 @@ import {IyzicoMarketplaceAdapter} from './iyzico-adapter';
 import {IyzicoMarketplaceClient} from './iyzico-client';
 import {resumedRefundWorker,reviewedRefundWorker} from './iyzico-reviewed-worker';
 import {observeAmbiguousRefund,reconcileReviewedRefund,readShare,type Instruction,type Mark,type ReviewedPorts} from './iyzico-reviewed-refund';
-import {matchRefundReport,readRefundReport} from './iyzico-refund-report';
+import {matchRefundReport,readDualRefundReport,readRefundReport} from './iyzico-refund-report';
 
 // The existing authenticated T100 tick takes at most one explicitly opted-in TEST decision.
 // No arbitrary statement, actor, proof or target can be submitted from the HTTP request.
@@ -13,11 +13,25 @@ export async function runReviewedTick(db:SupabaseClient,env=process.env){
  if(env.NEXT_PUBLIC_SUPABASE_URL!=='https://ysbaycbflopdmzwfhhnc.supabase.co'||
    env.STAGE12_IYZICO_SANDBOX_ENABLED!=='true'||env.T100_IYZICO_EXECUTION_ENABLED!=='true'||
    env.IYZICO_MARKETPLACE_ENABLED!=='true'||env.T100_SIMULATION_ONLY==='true')return 'disabled';
+ const config=parseIyzicoSandboxConfig(env);
+ const probe=await db.rpc('t154_claim_dual_refund_probe');
+ if(!probe.error&&probe.data){
+  try{
+   const {decisionId,...scope}=probe.data;
+   const evidence=await readDualRefundReport(config,scope);
+   const closed=await db.rpc('t154_close_reported_refund',{p_decision:decisionId,p_evidence:evidence});
+   if(closed.error)throw Error('dual_refund_database_close');
+   return closed.data;
+  }catch(error){
+   const message=error instanceof Error?error.message:'';
+   console.warn('t154_dual_refund_unverified',/^[a-z][a-z0-9_]{0,63}$/.test(message)?message:'unverified');
+  }
+ }
  const next=await db.rpc('t154_review_step',{p_step:'next'});
  if(next.error)return 'unavailable';
  if(!next.data)return 'idle';
  const {decision,admin}=next.data;
- const config=parseIyzicoSandboxConfig(env),marketplace=parseIyzicoMarketplaceConfig(env);
+ const marketplace=parseIyzicoMarketplaceConfig(env);
  const transport=new IyzicoHttpTransport(config,fetch,undefined,marketplace);
  const market=new IyzicoMarketplaceAdapter(config,marketplace,new IyzicoMarketplaceClient(transport));
  let instruction:Instruction|undefined;

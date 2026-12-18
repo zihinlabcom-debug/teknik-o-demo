@@ -87,3 +87,63 @@ export async function readRefundReport(config:IyzicoSandboxConfig,paymentId:stri
  }
  return parseLosslessReport(raw+decoder.decode());
 }
+
+export type DualRefundScope=Readonly<{paymentId:string;paymentTransactionId:string;requestId:string;
+ operationId:string;amountMinor:number}>;
+export type DualRefundEvidence=Readonly<{paymentId:string;paymentTransactionId:string;requestId:string;
+ operationId:string;refundTxId:string;amountMinor:number;currency:'TRY';transactionDate:string;
+ pages:number;evidenceLevel:'provider_report_dual_unsigned'}>;
+/** The response is unsigned. A separate complete daily REFUND record corroborates
+ * the exact detail item before any caller may consider a one-time recovery. */
+export async function readDualRefundReport(config:IyzicoSandboxConfig,scope:DualRefundScope,
+ fetchImpl:typeof fetch=fetch,randomKey:()=>string=createIyzicoRandomKey):Promise<DualRefundEvidence>{
+ if(config.baseUrl!==IYZICO_SANDBOX_ORIGIN||!/^\d{1,24}$/.test(scope.paymentId)||
+  !/^\d{1,24}$/.test(scope.paymentTransactionId)||!/^[-\w]{8,128}$/.test(scope.requestId)||
+  !/^[A-Za-z0-9:_-]{8,128}$/.test(scope.operationId)||
+  !Number.isSafeInteger(scope.amountMinor)||scope.amountMinor<=0)bad('dual_refund_scope');
+ const detail=await readRefundReport(config,scope.paymentId,fetchImpl,randomKey);
+ if(detail.status!=='success'||!Array.isArray(detail.payments)||detail.payments.length!==1)bad('dual_refund_detail');
+ const payment=detail.payments[0] as Record<string,unknown>;
+ if(idText(payment.paymentId)!==scope.paymentId||payment.currency!=='TRY'||
+  !['PARTIALLY_REFUNDED','TOTALLY_REFUNDED'].includes(String(payment.paymentRefundStatus))||
+  !Array.isArray(payment.itemTransactions))bad('dual_refund_payment');
+ const items=(payment.itemTransactions as Record<string,unknown>[]).filter(x=>idText(x.paymentTransactionId)===scope.paymentTransactionId);
+ if(items.length!==1||!Array.isArray(items[0].refunds))bad('dual_refund_item');
+ const refunds=(items[0].refunds as Record<string,unknown>[]).filter(x=>x.refundConversationId===scope.operationId);
+ if(refunds.length!==1)bad('dual_refund_ambiguous');
+ const refund=refunds[0],refundTxId=idText(refund.refundTxId);
+ if(reportMinor(refund.refundPrice)!==scope.amountMinor||refund.currencyCode!=='TRY'||String(refund.refundStatus)!=='1'||
+  typeof refund.createdDate!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(refund.createdDate))bad('dual_refund_outcome');
+ const transactionDate=refund.createdDate.slice(0,10);
+ let pages=0,total=0,found=0;
+ do{
+  pages++;
+  const path='/v2/reporting/payment/transactions';
+  const url=new URL(path,IYZICO_SANDBOX_ORIGIN);
+  url.search=new URLSearchParams({transactionDate,page:String(pages)}).toString();
+  const signed=createIyzicoAuthorization(config,randomKey(),path,'');
+  const res=await fetchImpl(url,{method:'GET',headers:{authorization:signed.authorization,'x-iyzi-rnd':signed.randomKey,accept:'application/json'},
+   redirect:'error',cache:'no-store',signal:AbortSignal.timeout(Math.min(config.timeoutMs,15000))});
+  if(!res.ok||!res.body)bad('dual_refund_transport');
+  const reader=res.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
+  for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;
+   if(size>MAX_REPORT_BYTES){await reader.cancel();bad('dual_refund_limit');}raw+=decoder.decode(value,{stream:true});}
+  const daily=parseLosslessReport(raw+decoder.decode());
+  const current=Number(daily.currentPage),count=Number(daily.totalPageCount);
+  if(daily.status!=='success'||!Array.isArray(daily.transactions)||!Number.isInteger(current)||current!==pages||
+   !Number.isInteger(count)||count<1||count>100||total&&count!==total)bad('dual_refund_pagination');
+  total=count;
+  for(const rawTx of daily.transactions){const tx=rawTx as Record<string,unknown>;
+   if(tx.transactionType!=='REFUND'||String(tx.transactionId)!==refundTxId)continue;
+   if(String(tx.paymentId)!==scope.paymentId||String(tx.paymentTxId)!==scope.paymentTransactionId||
+    tx.conversationId!==scope.operationId||tx.basketId!==scope.requestId||
+    tx.transactionCurrency!=='TRY'||tx.paymentPhase!=='POST_AUTH'||
+    reportMinor(tx.price)!==scope.amountMinor)bad('dual_refund_daily_mismatch');
+   found++;
+  }
+ }while(pages<total);
+ if(found!==1)bad('dual_refund_daily_missing');
+ return {paymentId:scope.paymentId,paymentTransactionId:scope.paymentTransactionId,
+  requestId:scope.requestId,operationId:scope.operationId,refundTxId,amountMinor:scope.amountMinor,
+  currency:'TRY',transactionDate,pages,evidenceLevel:'provider_report_dual_unsigned'};
+}
