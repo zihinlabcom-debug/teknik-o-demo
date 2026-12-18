@@ -147,9 +147,14 @@ export class IyzicoStage12Repository {
         if(!cost||typeof cost.job_id!=='string')return null;
         const job=await row('service_jobs','id,service_request_id,technician_id,status',cost.job_id);
         if(!job)return null;
+        // G12 F07: a G8 extra cost carries a 96/4 target; read-only, null for every other extra cost.
+        const split=await rpc(this.db,'t154_extra_charge_split',{p_cost:text(cost.id)});
+        const g8=split&&typeof split==='object'?split as Record<string,unknown>:null;
+        if(g8&&!(Number.isSafeInteger(g8.target)&&Number.isSafeInteger(g8.sale)))throw new Error('iyzico_stage12_extra_split_invalid');
         return Object.freeze({costId:text(cost.id),serviceRequestId:text(cost.service_request_id),
           costTechnicianId:text(cost.technician_id),costJobId:text(cost.job_id),jobId:text(job.id),
-          jobServiceRequestId:text(job.service_request_id),jobTechnicianId:text(job.technician_id),jobStatus:text(job.status)});
+          jobServiceRequestId:text(job.service_request_id),jobTechnicianId:text(job.technician_id),jobStatus:text(job.status),
+          ...(g8?{g8TargetMinor:BigInt(g8.target as number),g8SaleMinor:BigInt(g8.sale as number)}:{})});
       },
       technicianEligibility:(environment,technicianId)=>submerchants.eligibility(environment,technicianId),
       technicianSubmerchant:(environment,technicianId)=>submerchants.get(environment,'technician',technicianId),

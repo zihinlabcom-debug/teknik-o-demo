@@ -277,12 +277,13 @@ test('A4-14 depo portları yalnızca okur: kip, platform satırı ve ek ücretin
   assert.deepEqual({...await p.additionalChargeTarget()},target());
   assert.equal((await p.technicianEligibility('sandbox',TECH)).submerchantId,TECH_SM_ID);
   assert.equal((await p.technicianSubmerchant('sandbox',TECH)).userId,TECH);
-  assert.deepEqual(db.calls.filter(c=>c[0]==='rpc').map(c=>[c[1],c[2]]),[
+  assert.deepEqual(db.calls.filter(c=>c[0]==='rpc').map(c=>[c[1],{...c[2]}]),[
     ['t154_submerchant_get',{p_environment:'sandbox',p_role:'platform',p_user_id:null}],
+    ['t154_extra_charge_split',{p_cost:COST}],
     ['t154_submerchant_eligibility',{p_environment:'sandbox',p_user_id:TECH}],
     ['t154_submerchant_get',{p_environment:'sandbox',p_role:'technician',p_user_id:TECH}],
   ]);
-  assert.ok(db.calls.every(c=>c[0]==='select'||c[1].startsWith('t154_submerchant_get')||c[1]==='t154_submerchant_eligibility'),
+  assert.ok(db.calls.every(c=>c[0]==='select'||c[1].startsWith('t154_submerchant_get')||c[1]==='t154_submerchant_eligibility'||c[1]==='t154_extra_charge_split'),
     'yazma RPC\'si çağrılmamalı');
   // End to end over the ports: the resolver yields the technician item.
   const r=await resolveStage12BasketItem({marketplaceEnabled:true,purpose:'additional',environment:'sandbox',
@@ -367,4 +368,39 @@ test('A4-18 kaynak korumaları: anahtar istemciye dönmez, günlük yok, standar
   assert.ok(action.indexOf('resolveIyzicoStage12BasketItem(')<action.indexOf('server.directCharge('),'sepet sağlayıcıdan önce');
   // Platform readiness on the database side stays the A3 rule (active + key + last_verified_at).
   assert.match(read('supabase/migrations/20261213100000_t154_a3_submerchant_writers.sql'),/t154_platform_submerchant_ready/);
+});
+
+// ---- G12 F07: G8 96/4 extra cost sends its technician target at charge time --------------------------------------
+test('G12-F07-1 G8 ek maliyetinde alt üye payı hedef tutardır (1562.50 satış → 1500.00 usta)',async()=>{
+  const t=target({g8TargetMinor:150000n,g8SaleMinor:156250n});
+  const r=await resolve({ports:{additionalChargeTarget:t}},{purpose:'additional',base:base('1562.50','HizmetPey ek maliyet')}).run;
+  assert.equal(r.submerchantRole,'technician');
+  assert.deepEqual(r.item,{...base('1562.50','HizmetPey ek maliyet'),subMerchantKey:TECH_KEY,subMerchantPrice:'1500.00'});
+});
+test('G12-F07-2 kuruşlu hedef: 1234.56 → satış 1286.00, pay 1234.56',async()=>{
+  const sale=(123456n*100n+48n)/96n;assert.equal(sale,128600n);
+  const r=await resolve({ports:{additionalChargeTarget:target({g8TargetMinor:123456n,g8SaleMinor:sale})}},
+    {purpose:'additional',base:base('1286.00','HizmetPey ek maliyet')}).run;
+  assert.equal(r.item.subMerchantPrice,'1234.56');
+});
+test('G12-F07-3 hedef ile tahsilat tutarı uyuşmazsa sağlayıcı çağrısından önce reddedilir',async()=>{
+  for(const over of [{g8TargetMinor:150000n,g8SaleMinor:156000n},{g8TargetMinor:156250n,g8SaleMinor:156250n},
+    {g8TargetMinor:0n,g8SaleMinor:156250n},{g8SaleMinor:156250n},{g8TargetMinor:150000n}]){
+    const {f,run}=resolve({ports:{additionalChargeTarget:target(over)}},{purpose:'additional',base:base('1562.50','HizmetPey ek maliyet')});
+    await rejectsWith(run,'marketplace_extra_split_mismatch',409);
+    assert.ok(!f.calls.some(c=>c.startsWith('eligibility')));
+  }
+});
+test('G12-F07-4 depo: G8 hedefi RPC ile okunur, bozuk yanıt yutulmaz, G8 dışı ek maliyet %100 kalır',async()=>{
+  const {IyzicoStage12Repository}=loadRepository();
+  const rows={finance_payment_intents:{[INTENT]:{id:INTENT,purpose:'additional',additional_cost_id:COST}},
+    service_additional_cost_requests:{[COST]:{id:COST,service_request_id:REQ,job_id:JOB,technician_id:TECH}},
+    service_jobs:{[JOB]:{id:JOB,service_request_id:REQ,technician_id:TECH,status:'in_progress'}}};
+  const g8=fakeDb({rows,rpc:{t154_extra_charge_split:{target:150000,sale:156250}}});
+  const t=await new IyzicoStage12Repository(g8).marketplaceBasketPorts(INTENT).additionalChargeTarget();
+  assert.equal(t.g8TargetMinor,150000n);assert.equal(t.g8SaleMinor,156250n);
+  const legacy=await new IyzicoStage12Repository(fakeDb({rows})).marketplaceBasketPorts(INTENT).additionalChargeTarget();
+  assert.equal(legacy.g8TargetMinor,undefined);
+  const bad=fakeDb({rows,rpc:{t154_extra_charge_split:{target:'150000',sale:156250}}});
+  await assert.rejects(new IyzicoStage12Repository(bad).marketplaceBasketPorts(INTENT).additionalChargeTarget(),/extra_split_invalid/);
 });

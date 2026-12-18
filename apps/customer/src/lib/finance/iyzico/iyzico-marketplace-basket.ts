@@ -34,6 +34,8 @@ export type BasketEligibility=Readonly<{eligible:boolean;reason:string|null;subm
 export type AdditionalChargeTarget=Readonly<{
   costId:string;serviceRequestId:string;costTechnicianId:string;costJobId:string;
   jobId:string;jobServiceRequestId:string;jobTechnicianId:string;jobStatus:string;
+  /** G12 F07: G8 96/4 extra cost — technician target and customer sale in kuruş (both or neither). */
+  g8TargetMinor?:bigint;g8SaleMinor?:bigint;
 }>;
 
 export interface Stage12MarketplaceBasketPorts{
@@ -113,14 +115,21 @@ export async function resolveStage12BasketItem(args:Readonly<{
       target.jobTechnicianId!==target.costTechnicianId||!ACTIVE_JOB.has(target.jobStatus))
     refused('marketplace_technician_mismatch');
   const technicianId=target.costTechnicianId;
+  // G12 F07: a G8 96/4 extra cost must match the amount being charged before any sub-merchant read.
+  const price=tryAmountToMinorUnits(base.price);
+  const g8=target.g8TargetMinor!==undefined||target.g8SaleMinor!==undefined;
+  if(g8&&(target.g8SaleMinor!==price||target.g8TargetMinor===undefined||target.g8TargetMinor<=BigInt(0)||target.g8TargetMinor>=price))
+    refused('marketplace_extra_split_mismatch');
   const eligibility=await ports.technicianEligibility(environment,technicianId);
   if(eligibility.eligible!==true||!eligibility.submerchantId)
     refused(`marketplace_technician_${eligibility.reason&&/^[a-z_]{1,40}$/.test(eligibility.reason)?eligibility.reason:'ineligible'}`);
   const technician=await ports.technicianSubmerchant(environment,technicianId);
   const key=usable(technician,'technician',environment,technicianId);
   if((technician as BasketSubmerchant).id!==eligibility.submerchantId)refused('marketplace_technician_mismatch');
-  // Binding decision: an approved additional cost goes 100 % to the technician.
-  const share=marketplaceTechnicianShareMinor(BigInt(0),tryAmountToMinorUnits(base.price));
+  // Binding decision: an approved additional cost goes 100 % to the technician — except a G8 96/4 extra cost, whose
+  // technician share is its target (sale = target/0.96). Sending the target at charge time leaves HizmetPey's 4 % at
+  // iyzico, so iyzico's fee is taken from it and no post-charge item_update is needed (G12 F07, Sandbox O9).
+  const share=g8?target.g8TargetMinor as bigint:marketplaceTechnicianShareMinor(BigInt(0),price);
   return Object.freeze({mode:'marketplace',item:marketplaceBasketItem(base,key,minorUnitsToTryAmount(share)),
     submerchantRole:'technician',submerchantId:(technician as BasketSubmerchant).id});
 }
