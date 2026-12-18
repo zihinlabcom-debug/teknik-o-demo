@@ -77,18 +77,27 @@ export async function runT100Tick(db:SupabaseClient,deadline=Infinity,batchTest=
      // A signed detail result can still say PRE_AUTH after a successful cancel.
      // Independently match the unsigned transaction detail and every daily page.
      // A missing or contradictory report leaves the original unknown lock intact.
+     let reportStage='operation';
      try{
       const {data:original,error}=await db.from('finance_iyzico_operations')
        .select('payment_id,conversation_id,amount,currency,service_request_id')
        .eq('intent_id',p.intentId).eq('operation_id',p.operationId).maybeSingle();
       if(error||!original)throw Error('cancel_operation_unavailable');
+      reportStage='provider_report';
       const evidence=await readCancelReport({paymentId:String(original.payment_id),
        requestId:String(original.service_request_id),conversationId:String(original.conversation_id),
        amountMinor:Math.round(Number(original.amount)*100),currency:original.currency},
        parseIyzicoSandboxConfig(process.env));
+      reportStage='database_close';
       const state=await t100Rpc(rpc,'t154_close_reported_cancel',{p_finalization:p.id,p_evidence:evidence});
       if(state==='verified')cancelReportsClosed++;
-     }catch{/* No report proof means no financial closure or second cancel. */}
+     }catch(error){
+      // No report proof means no financial closure or second cancel. Keep only a
+      // bounded diagnostic code in runtime logs; never log a provider payload.
+      const message=error instanceof Error?error.message:'';
+      const code=/^[a-z][a-z0-9_]{0,63}$/.test(message)?message:'unverified';
+      console.warn('t154_cancel_report_unverified',{stage:reportStage,code});
+     }
     }catch{result.errors++;}
    }
   }
