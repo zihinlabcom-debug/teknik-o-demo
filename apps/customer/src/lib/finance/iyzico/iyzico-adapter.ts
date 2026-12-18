@@ -374,6 +374,34 @@ function optionalMinor(value:unknown):bigint|undefined{
   return value===undefined||value===null||value===''?undefined:minorFromProvider(value);
 }
 /**
+ * T154 G10 F01: iyzico computes subMerchantPayoutAmount in floating point (Sandbox: 1351.50000006, 1388.63000004).
+ * Only this field may deviate from whole kuruş, and only by at most 0,0001 TL (10 000 units of 1e-8). The value is
+ * rounded half-up to kuruş, the raw 1e-8 value and the deviation are kept for evidence. A larger remainder (for
+ * example 0,004 TL or a real 0,01 TL difference) is never rounded away: it still throws and the step stays unknown.
+ * Price, paid price and sub-merchant price stay exact (minorFromProvider).
+ */
+export const PROVIDER_PAYOUT_TOLERANCE_8=BigInt(10000);
+const UNITS8_PER_KURUS=BigInt(1000000);
+export function providerUnits8(value:unknown):bigint{
+  const textValue=typeof value==='number'&&Number.isFinite(value)?String(value):typeof value==='string'?value:'';
+  const match=/^(0|[1-9]\d{0,11})(?:\.(\d{1,12}))?$/.exec(textValue);
+  if(!match)throw new IyzicoError('invalid_amount','validation',false,'Para tutarı geçersiz.');
+  const fraction=match[2]??'';
+  if(/[1-9]/.test(fraction.slice(8)))throw new IyzicoError('invalid_amount','validation',false,'Para tutarı geçersiz.');
+  return BigInt(match[1])*BigInt(100000000)+BigInt(fraction.slice(0,8).padEnd(8,'0'));
+}
+export function payoutFromProvider(value:unknown):{minor:bigint;raw8:bigint;deviation8:bigint}{
+  const raw8=providerUnits8(value);
+  const minor=(raw8+UNITS8_PER_KURUS/BigInt(2))/UNITS8_PER_KURUS;
+  const deviation8=raw8-minor*UNITS8_PER_KURUS;
+  if(deviation8>PROVIDER_PAYOUT_TOLERANCE_8||-deviation8>PROVIDER_PAYOUT_TOLERANCE_8)
+    throw new IyzicoError('invalid_amount','validation',false,'Para tutarı geçersiz.');
+  return {minor,raw8,deviation8};
+}
+function optionalPayout(value:unknown){
+  return value===undefined||value===null||value===''?undefined:payoutFromProvider(value);
+}
+/**
  * Informational figures (iyzico commission, fee, merchant payout, blockage). They are stored in whole kuruş, so a
  * sub-kuruş value is left unobserved (undefined) rather than rounded: the A6 ledger then opens
  * marketplace_fee_unobserved instead of booking a guessed fee. A malformed value still throws.
@@ -404,7 +432,8 @@ export function parseIyzicoItemTransactions(response:IyzicoResponse):Marketplace
     const priceMinor=itemAmount(()=>minorFromProvider(item.price));
     const paidPriceMinor=itemAmount(()=>minorFromProvider(item.paidPrice));
     const subMerchantPriceMinor=itemAmount(()=>optionalMinor(item.subMerchantPrice));
-    const subMerchantPayoutMinor=itemAmount(()=>optionalMinor(item.subMerchantPayoutAmount));
+    const payout=itemAmount(()=>optionalPayout(item.subMerchantPayoutAmount));
+    const subMerchantPayoutMinor=payout?.minor;
     const merchantPayoutMinor=itemAmount(()=>informationalMinor(item.merchantPayoutAmount));
     const feeRate8=typeof item.iyziCommissionRateAmount==='string'?itemAmount(()=>decimal8(item.iyziCommissionRateAmount)?.toString()):undefined;
     const feeFixed8=typeof item.iyziCommissionFee==='string'?itemAmount(()=>decimal8(item.iyziCommissionFee)?.toString()):undefined;
@@ -421,6 +450,7 @@ export function parseIyzicoItemTransactions(response:IyzicoResponse):Marketplace
       ...(key?{subMerchantKey:key}:{}),
       ...(subMerchantPriceMinor!==undefined?{subMerchantPriceMinor}:{}),
       ...(subMerchantPayoutMinor!==undefined?{subMerchantPayoutMinor}:{}),
+      ...(payout&&payout.deviation8!==BigInt(0)?{subMerchantPayoutRaw8:payout.raw8.toString(),subMerchantPayoutDeviation8:payout.deviation8.toString()}:{}),
       ...(merchantPayoutMinor!==undefined?{merchantPayoutMinor}:{}),
       ...(feeRate8!==undefined?{feeRate8}:{}),...(feeFixed8!==undefined?{feeFixed8}:{}),
       ...(iyziCommissionMinor!==undefined?{iyziCommissionMinor}:{}),

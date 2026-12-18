@@ -44,6 +44,8 @@ export type PayoutObservation=Readonly<{
   /** A6 (B6): signed per-item figures, or null when the answer does not carry them. Never guessed. The fee is
    * iyziCommissionMinor + iyziFeeMinor; merchantPayoutMinor nets blockages too and is informational only. */
   feeRate8?:string;feeFixed8?:string;
+  /** T154 G10 F01: raw signed subMerchantPayoutAmount (1e-8 TL) and its deviation from payoutMinor. */
+  payoutRaw8?:string;payoutDeviation8?:string;
   merchantPayoutMinor:bigint|null;iyziCommissionMinor:bigint|null;iyziFeeMinor:bigint|null;
   blockageMerchantMinor:bigint|null;blockageSubMerchantMinor:bigint|null;
 }>;

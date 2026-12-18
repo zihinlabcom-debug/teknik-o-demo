@@ -64,6 +64,11 @@ export class SupabasePayoutStore implements PayoutStore{
     if(o&&(o.feeRate8!==undefined||o.feeFixed8!==undefined)&&process.env.NEXT_PUBLIC_SUPABASE_URL==='https://ysbaycbflopdmzwfhhnc.supabase.co'){
       await this.call('t154_observe_fee',{p_operation:operationId,p_rate:o.feeRate8??null,p_fixed:o.feeFixed8??null});
     }
+    // T154 G10 F01: keep the raw signed payout (1e-8 TL). The database re-checks the bounded tolerance itself.
+    if(o?.payoutRaw8!==undefined&&process.env.NEXT_PUBLIC_SUPABASE_URL==='https://ysbaycbflopdmzwfhhnc.supabase.co'){
+      await this.call('t154_observe_provider_amount',{p_operation:operationId,p_field:'subMerchantPayoutAmount',
+        p_raw8:o.payoutRaw8,p_minor:String(o.payoutMinor)});
+    }
     return step;
   }
   async registerItem(intentId:string,evidenceOperationId:string){

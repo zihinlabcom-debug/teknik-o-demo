@@ -69,6 +69,8 @@ export function payoutObservation(result:MarketplaceProviderResult,paymentTransa
     priceMinor:item.priceMinor,paidMinor:item.paidPriceMinor,submerchantPriceMinor:item.subMerchantPriceMinor,
     payoutMinor:payout,transactionStatus:item.transactionStatus,phase,merchantPayoutMinor:item.merchantPayoutMinor??null,
     ...(item.feeRate8!==undefined?{feeRate8:item.feeRate8}:{}),...(item.feeFixed8!==undefined?{feeFixed8:item.feeFixed8}:{}),
+    ...(item.subMerchantPayoutRaw8!==undefined&&item.subMerchantPayoutMinor!==undefined
+      ?{payoutRaw8:item.subMerchantPayoutRaw8,payoutDeviation8:item.subMerchantPayoutDeviation8??'0'}:{}),
     iyziCommissionMinor:item.iyziCommissionMinor??null,iyziFeeMinor:item.iyziFeeMinor??null,
     blockageMerchantMinor:item.blockageMerchantMinor??null,blockageSubMerchantMinor:item.blockageSubMerchantMinor??null});
 }

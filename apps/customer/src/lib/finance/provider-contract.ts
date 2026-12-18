@@ -52,6 +52,8 @@ export type MarketplaceItemState=Readonly<{
   subMerchantKey?:string;
   subMerchantPriceMinor?:bigint;
   subMerchantPayoutMinor?:bigint;
+  /** T154 G10 F01: raw subMerchantPayoutAmount in 1e-8 TL units and its signed deviation from subMerchantPayoutMinor. */
+  subMerchantPayoutRaw8?:string;subMerchantPayoutDeviation8?:string;
   /** iyzico: amount to the merchant after fees/commissions AND blockages (informational; never used as the fee). */
   merchantPayoutMinor?:bigint;
   /** iyzico processing commission distributed to the item (iyziCommissionRateAmount). */
