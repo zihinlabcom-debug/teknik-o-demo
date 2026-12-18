@@ -17,6 +17,7 @@ async function finish(flash:Omit<Flash,'n'>,payment?:string):Promise<never>{
  (await cookies()).set(FLASH,JSON.stringify({n,...flash}),{httpOnly:true,sameSite:'strict',path:'/admin/finans',maxAge:300,secure:process.env.NODE_ENV==='production'});
  redirect('/admin/finans?n='+n+(isUuid(payment)?'&payment='+payment:'')+'#sonuc');
 }
+class AlreadyRecorded extends Error{constructor(readonly decision:string){super('already');}}
 async function decide(form:FormData){
  'use server';
  const actor=await requireRole('admin');
@@ -27,6 +28,15 @@ async function decide(form:FormData){
   let balance:Balance|undefined;
   if(action==='refund'||action==='full'){
    if(!isUuid(payment))throw Error('id');
+   // A repeated submission of a decision that already exists (even one that has since been booked) is reported as
+   // already recorded before any balance rule runs; nothing is sent again.
+   const complaint=String(form.get('complaint')??'').trim(),minor=Math.round(Number(form.get('amount'))*100);
+   if(isUuid(complaint)&&Number.isSafeInteger(minor)&&minor>0){
+    const prior=await db.from('t154_refund_decisions').select('id').eq('complaint_id',complaint).eq('intent_id',payment)
+     .eq('amount_minor',minor).eq('g7_full',action==='full').limit(1).maybeSingle();
+    if(prior.error)throw Error('read');
+    if(prior.data)throw new AlreadyRecorded(prior.data.id);
+   }
    const b=await db.rpc('t154_refund_balance',{p_admin:actor.id,p_intent:payment});
    if(b.error||!b.data)throw Error('balance');
    balance=b.data as Balance;
@@ -48,7 +58,8 @@ async function decide(form:FormData){
   }
  }catch(e){
   const m=e instanceof Error?e.message:'';
-  flash={code:m==='stale'?'stale':m==='exceeds'?'exceeds':m==='use_full'?'use_full':m==='fully_refunded'?'fully_refunded':'rejected'};
+  if(e instanceof AlreadyRecorded)flash={code:'already',decision:e.decision};
+  else flash={code:m==='stale'?'stale':m==='exceeds'?'exceeds':m==='use_full'?'use_full':m==='fully_refunded'?'fully_refunded':'rejected'};
  }
  await finish(flash,payment);
 }

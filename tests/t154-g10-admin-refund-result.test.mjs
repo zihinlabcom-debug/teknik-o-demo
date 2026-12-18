@@ -56,6 +56,8 @@ test('G10 phase: "completed" only with a booked (signed) refund; ambiguous or lo
  const page=readFileSync('apps/admin/src/app/admin/finans/page.tsx','utf8');
  assert.match(page,/second_partial_blocked:'İkinci kısmi iade kural gereği engelli/);
  assert.match(page,/!\['repair_plan_required','second_partial_blocked'\]\.includes\(r\.safe_action\)/,'no recheck button for a blocked second partial');
+ // G10 ek TEST 5 (Sandbox): a repeated decision is reported as already recorded before balance rules run.
+ assert.ok(page.indexOf('throw new AlreadyRecorded(')>0&&page.indexOf('throw new AlreadyRecorded(')<page.indexOf("db.rpc('t154_refund_balance'"),'duplicate lookup precedes the balance check');
 });
 test('G10 one-time result: shown only for the matching nonce; old ?result=ok, reload without nonce, Back and forged values show nothing',()=>{
  const n='a1b2c3d4-0000-4000-8000-000000000001',m='a1b2c3d4-0000-4000-8000-000000000002';
