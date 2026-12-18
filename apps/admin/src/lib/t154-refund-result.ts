@@ -42,7 +42,7 @@ export type RecoveryRow={safe_action:string;customer_refunded:string;lock_reason
 export function decisionPhase(booked:boolean,recovery:RecoveryRow):RefundResultCode{
  if(booked)return 'completed';
  if(!recovery)return 'processing';
- if(['restore_share_review','legacy_review','repair_plan_required'].includes(recovery.safe_action)||recovery.lock_reason)return 'review';
+ if(['restore_share_review','legacy_review','repair_plan_required','second_partial_blocked','retry_limit_review'].includes(recovery.safe_action)||recovery.lock_reason)return 'review';
  if(recovery.customer_refunded==='unknown'||recovery.safe_action==='recheck_only'||recovery.safe_action==='automatic_booking')return 'verifying';
  return 'processing';
 }

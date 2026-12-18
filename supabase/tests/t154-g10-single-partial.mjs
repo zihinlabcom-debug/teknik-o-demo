@@ -148,7 +148,19 @@ scenario('Execution fence: a second partial recorded before the rule is never re
  n0:=pg_temp.counts();
  perform pg_temp.assert_true(public.t154_review_step('next') is null,'never picked up');
  perform pg_temp.expect_error(format('select pg_temp.st(%L,%L,%L)','open',d2,'{"writeAhead":true}'),'G10 second partial refused');
- perform pg_temp.assert_true(pg_temp.counts()=n0,'no reservation or provider call');`);
+ perform pg_temp.assert_true(pg_temp.counts()=n0,'no reservation or provider call');
+ -- Like O1 / 39b405b1: write-ahead progress stopped before dispatch. The admin list must not promise a resume.
+ insert into t100_private.g10_refund_progress(decision_id,stage,write_ahead,checks) values(d2,'share_updating',true,3);
+ perform pg_temp.assert_true(public.t154_review_step('next') is null,'still never picked up');
+ perform pg_temp.assert_true((select safe_action='second_partial_blocked' and customer_refunded='no' from public.t154_refund_recovery where decision_id=d2),'labelled blocked');
+ perform pg_temp.assert_true((select safe_action='none' from public.t154_refund_recovery where decision_id=d) is not true,'first partial not listed');`);
+
+scenario('Recovery label: a never-dispatched refund that used its 12 automatic checks is admin review, not automatic resume',`
+ d:=pg_temp.dec(pg_temp.c1(),2000,0,false);
+ v:=pg_temp.st('open',d,'{"writeAhead":true}'); cl:=pg_temp.st('claim',d);
+ perform pg_temp.assert_true((select safe_action='automatic_resume' from public.t154_refund_recovery where decision_id=d),'resumable');
+ update t100_private.g10_refund_progress set checks=12 where decision_id=d;
+ perform pg_temp.assert_true((select safe_action='retry_limit_review' from public.t154_refund_recovery where decision_id=d),'limit reached');`);
 
 scenario('Balance is admin-only and server-side',`
  perform pg_temp.expect_error(format('select public.t154_refund_balance(%L,%L)','${customer}','${id}'),'T154 forbidden');

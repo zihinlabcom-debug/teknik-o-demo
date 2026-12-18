@@ -47,6 +47,11 @@ test('G10 phase: "completed" only with a booked (signed) refund; ambiguous or lo
  assert.equal(decisionPhase(false,{safe_action:'automatic_resume',customer_refunded:'no',lock_reason:'update_refused:unknown:5221'}),'review');
  assert.equal(decisionPhase(false,{safe_action:'legacy_review',customer_refunded:'unknown',lock_reason:null}),'review');
  assert.equal(decisionPhase(false,{safe_action:'automatic_resume',customer_refunded:'no',lock_reason:null}),'processing');
+ assert.equal(decisionPhase(false,{safe_action:'second_partial_blocked',customer_refunded:'no',lock_reason:null}),'review');
+ assert.equal(decisionPhase(false,{safe_action:'retry_limit_review',customer_refunded:'no',lock_reason:null}),'review');
+ const page=readFileSync('apps/admin/src/app/admin/finans/page.tsx','utf8');
+ assert.match(page,/second_partial_blocked:'İkinci kısmi iade kural gereği engelli/);
+ assert.match(page,/!\['repair_plan_required','second_partial_blocked'\]\.includes\(r\.safe_action\)/,'no recheck button for a blocked second partial');
 });
 test('G10 one-time result: shown only for the matching nonce; old ?result=ok, reload without nonce, Back and forged values show nothing',()=>{
  const n='a1b2c3d4-0000-4000-8000-000000000001',m='a1b2c3d4-0000-4000-8000-000000000002';

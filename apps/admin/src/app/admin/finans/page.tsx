@@ -68,7 +68,9 @@ const tl=(minor:number|null)=>minor==null?'—':(minor/100).toLocaleString('tr-T
 const refunded:Record<string,string>={yes:'Evet (imzalı)',no:'Hayır',unknown:'Belirsiz, sağlayıcı sonucu doğrulanmadı'};
 const actions:Record<string,string>={repair_plan_required:'G9 onarım planı onayı bekleniyor; otomatik işlem yok',restore_share_review:'Usta payının geri alınması incelemede',
  recheck_only:'Yalnız yeniden sorgulama; iade tekrar gönderilmez',automatic_resume:'İade hiç gönderilmedi; sistem güvenle devam eder',
- automatic_booking:'İmzalı iade var; eksik kayıt otomatik tamamlanır',legacy_review:'G10 öncesi kayıt; otomatik işlem yok, yönetici incelemesi',none:'Uygulanabilir işlem yok'};
+ automatic_booking:'İmzalı iade var; eksik kayıt otomatik tamamlanır',legacy_review:'G10 öncesi kayıt; otomatik işlem yok, yönetici incelemesi',
+ second_partial_blocked:'İkinci kısmi iade kural gereği engelli; otomatik deneme ve sağlayıcı çağrısı yok, uzlaştırma planı bekleniyor',
+ retry_limit_review:'Otomatik deneme sınırı doldu; iade gönderilmedi, yönetici incelemesi',none:'Uygulanabilir işlem yok'};
 const note=<textarea name="note" placeholder="Gerekçe veya kanıt notu" required minLength={10} maxLength={1000}/>;
 const payment=<><input name="payment" required placeholder="Ödeme kimliği"/><input name="amount" required inputMode="decimal" placeholder="Tutar (TL)"/></>;
 const time=(v:string)=>new Date(v).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'});
@@ -144,7 +146,7 @@ export default async function Finance({searchParams}:{searchParams:Promise<{n?:s
  <p>Sağlayıcı işlem durumu {r.provider_operation_state} · Müşteriye iade: {refunded[r.customer_refunded]??r.customer_refunded} · Aşama {r.stage??'eski kayıt'}</p>
  <p>Son sorgulama {r.last_checked_at?time(r.last_checked_at):'—'} · Kilit nedeni {r.lock_reason??'—'}</p>
  <p><strong>Güvenli işlem: {actions[r.safe_action]??r.safe_action}</strong></p>
- {r.stage&&r.safe_action!=='repair_plan_required'&&<form action={recheck}><input type="hidden" name="decision" value={r.decision_id}/><button>Sağlayıcıyı yeniden sorgula</button></form>}
+ {r.stage&&!['repair_plan_required','second_partial_blocked'].includes(r.safe_action)&&<form action={recheck}><input type="hidden" name="decision" value={r.decision_id}/><button>Sağlayıcıyı yeniden sorgula</button></form>}
  </div>)}</section>
  <section><h2>İade ve pay kontrolü</h2><p>Pay kaydı banka aktarımını veya sağlayıcı giderinin iadesini doğrulamaz.</p>{statuses.data?.map(s=><p key={s.id}>{s.id} · {s.state} {s.customer_net_minor===0&&s.state==='allocation_review'&&<strong>· Müşteriye tam iade kaydedildi. Satıcı dağılımı ve muhasebe kapanışı incelemede. İadeyi tekrarlamayın.</strong>} · Net ödeme {s.customer_net_minor/100} TL · {s.technician_minor==null?'Pay kesinleşmedi':'Usta '+s.technician_minor/100+' TL · Platform '+s.platform_minor/100+' TL'}</p>)}</section>
  <section><h2>Finans hareketleri</h2>{journal.data?.map(d=><p key={d.id}>{time(d.created_at)} · {d.kind} · {d.total_minor/100} TL {d.transfer_state==='transferred'&&'· İade maliyetini HizmetPey karşıladı'}</p>)}</section>
