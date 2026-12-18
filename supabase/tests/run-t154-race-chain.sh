@@ -3,6 +3,7 @@
 #   1. t154-r2-journal.mjs --race   commits the synthetic rows (second job, approved assignment) the others need
 #   2. t154-r2-approval-race.mjs    a refund decision in one session blocks an approval insert in another
 #   3. t154-r3-reviewed-flow.mjs    decision -> SQL claim -> real client/adapter -> signed synthetic transport (TS loader)
+#   4. t154-g11-approval-refund-race.mjs  an approval that starts first holds a concurrent refund decision (and the reverse)
 # Running 2 or 3 on their own (or on a per-test replica) fails before any assertion: that is a harness error, not a
 # finance result. The clone is removed at the end; it never has a network.
 # Usage (repo root): bash supabase/tests/run-t154-race-chain.sh
@@ -19,4 +20,5 @@ echo "history: $(docker exec "$C" psql -X -qAt -U supabase_admin -d postgres -c 
 node supabase/tests/t154-r2-journal.mjs --race
 node supabase/tests/t154-r2-approval-race.mjs
 node --import ./tests/register-typescript.mjs supabase/tests/t154-r3-reviewed-flow.mjs
+node supabase/tests/t154-g11-approval-refund-race.mjs
 echo "T154 race chain PASS"
