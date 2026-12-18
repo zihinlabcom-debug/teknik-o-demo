@@ -358,6 +358,14 @@
    "md5_statements": "00447c6890cab3488cfa14d28e94808d",
    "file": "history/20261221130000_t154_g10_f03_legacy_label.json",
    "repo_migration": "supabase/migrations/20261221130000_t154_g10_f03_legacy_label.sql"
+  },
+  {
+   "version": "20261221140000",
+   "name": "t154_g10_f05_watch_full_close",
+   "statements": 1,
+   "md5_statements": "2bdf1500e02696410d1a12fe02ba2c7c",
+   "file": "history/20261221140000_t154_g10_f05_watch_full_close.json",
+   "repo_migration": "supabase/migrations/20261221140000_t154_g10_f05_watch_full_close.sql"
   }
  ]
 }

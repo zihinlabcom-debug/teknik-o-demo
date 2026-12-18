@@ -149,6 +149,19 @@ scenario('F05 direct full refund: local payout and commission closed, provider s
  select assignment_id into asg from t154_refund_decisions where id=d;
  perform pg_temp.assert_true((select state='blocked' and block_code='full_refund_closed' from finance_payout_assignments where id=asg),'never reopens');
  perform pg_temp.assert_true((select provider_share_minor=7000 and local_share_minor=0 and state='open' from t100_private.g10_provider_allocation where decision_id=d),'provider allocation tracked');
+ perform pg_temp.assert_true(public.t154_payout_runtime_ready(),'watch runtime ready (run with RUNTIME=1)');
+ begin
+  insert into t100_private.g8_scope(intent_id,evidence_reference) values('${id}','g10-watch-full-close') on conflict do nothing;
+  perform pg_temp.assert_true(exists(select from finance_reconciliation_issues where intent_id='${id}' and code='full_refund_closed' and status='open'),'closing block raised');
+  perform public.t154_test_watch();
+  perform pg_temp.assert_true(not exists(select from t100_private.g8_watch where intent_id='${id}' and ref like 'issue/%'),'booked full close is not a stuck operation');
+  update t100_private.g10_refund_progress set stage='applied' where decision_id=d;
+  perform public.t154_test_watch();
+  perform pg_temp.assert_true(exists(select from t100_private.g8_watch where intent_id='${id}' and ref like 'issue/%' and closed_at is null),'unbooked full close is still watched');
+  update t100_private.g10_refund_progress set stage='booked' where decision_id=d;
+  perform public.t154_test_watch();
+  perform pg_temp.assert_true(not exists(select from t100_private.g8_watch where intent_id='${id}' and ref like 'issue/%' and closed_at is null),'watch closes after booking');
+ end;
  perform pg_temp.assert_true(public.t154_payout_approve_gate(asg,pg_temp.h('synthetic-tech1-key-a5'),7000,7000,1) is not null,'no payout');
  perform pg_temp.assert_true(public.t154_review_step('next') is null,'nothing to do');
  perform pg_temp.expect_error($q$select pg_temp.dec(1,10000,false)$q$,'T154');
