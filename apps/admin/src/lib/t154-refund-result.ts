@@ -3,7 +3,7 @@
 
 export type RefundResultCode =
  | 'created' | 'processing' | 'completed' | 'rejected' | 'already' | 'verifying' | 'review'
- | 'second_partial' | 'exceeds' | 'fully_refunded' | 'hold' | 'stale' | 'use_full' | 'ok' | 'error';
+ | 'second_partial' | 'exceeds' | 'fully_refunded' | 'hold' | 'stale' | 'use_full' | 'decision_exists' | 'ok' | 'error';
 
 export const RESULT_TEXT: Record<RefundResultCode,string> = {
  created:'İade talebi oluşturuldu. Sağlayıcı işlemi sırayla başlatılacak; bu, paranın müşteriye iade edildiği anlamına gelmez.',
@@ -18,13 +18,14 @@ export const RESULT_TEXT: Record<RefundResultCode,string> = {
  fully_refunded:'Sipariş tamamen iade edilmiş. Yeni iade yapılamaz.',
  hold:'Bu siparişte çözülmemiş bir iade veya finans kilidi var. Çözülmeden yeni iade açılamaz.',
  stale:'Ekrandaki bakiye güncel değil. Sipariş iade durumunu yeniden açıp kontrol edin.',
+ decision_exists:'Bu şikâyet için zaten bir iade kararı var (aynı anda gönderilen başka bir işlem olabilir). Yeni karar ve para hareketi oluşturulmadı.',
  use_full:'Girilen tutar kalan bakiyenin tamamı. Bu işlem için “Tamamını iade et” seçeneğini kullanın.',
  ok:'Kayıt işlendi.',
  error:'İşlem doğrulanamadı. Yeniden göndermeden kayıtları kontrol edin.',
 };
 
 // Which results are a refusal (nothing was created) and which describe an existing refund.
-export const REFUSED:ReadonlySet<RefundResultCode> = new Set(['rejected','second_partial','exceeds','fully_refunded','hold','stale','use_full','error']);
+export const REFUSED:ReadonlySet<RefundResultCode> = new Set(['rejected','second_partial','exceeds','fully_refunded','hold','stale','use_full','decision_exists','error']);
 
 // Maps a database refusal to a code. Unknown messages are a generic refusal, never shown verbatim.
 export function refundErrorCode(message:string|undefined|null):RefundResultCode{
@@ -34,6 +35,7 @@ export function refundErrorCode(message:string|undefined|null):RefundResultCode{
  if(/refund exceeds (remaining|captured amount)/.test(m))return 'exceeds';
  if(/financial hold|G10 repair hold/.test(m))return 'hold';
  if(/stale balance/.test(m))return 'stale';
+ if(/T154 decision exists/.test(m))return 'decision_exists';
  return 'rejected';
 }
 

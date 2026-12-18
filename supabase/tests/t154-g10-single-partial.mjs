@@ -165,7 +165,16 @@ scenario('Recovery label: a never-dispatched refund that used its 12 automatic c
 scenario('Balance is admin-only and server-side',`
  perform pg_temp.expect_error(format('select public.t154_refund_balance(%L,%L)','${customer}','${id}'),'T154 forbidden');
  perform pg_temp.assert_true(not has_function_privilege('authenticated','public.t154_refund_balance(uuid,uuid)','execute'),'no client role');
- perform pg_temp.assert_true(not has_function_privilege('service_role','t100_private.g10_partial_used(uuid,timestamptz,uuid)','execute'),'helper private');`);
+ perform pg_temp.assert_true(not has_function_privilege('authenticated','t100_private.g10_partial_used(uuid,timestamptz,uuid)','execute'),'helper private to clients');
+ perform pg_temp.assert_true(not has_function_privilege('anon','t100_private.t154_refund_key(uuid,uuid)','execute'),'key private to clients');`);
+
+// Found in Sandbox TEST 6: the admin screen reads the recovery view as service_role; function EXECUTE inside a view is
+// checked against the querying role, so the view must be readable by service_role.
+scenario('Recovery view is readable by service_role (admin screen)',`
+ d:=pg_temp.dec(pg_temp.c1(),2000,0,false);
+ execute 'set local role service_role';
+ perform pg_temp.assert_true((select count(*)>=1 from public.t154_refund_recovery where decision_id=d),'service_role reads the recovery list');
+ execute 'reset role';`);
 
 // TEST 6: two different partial refunds for the same order at the same time. Only one may pass.
 sql(setup+"select pg_temp.c2(); commit;");

@@ -40,7 +40,9 @@ test('G10 result codes: every database refusal has its own text; raw messages ar
  const texts=Object.values(RESULT_TEXT);
  assert.equal(new Set(texts).size,texts.length,'distinct texts');
  for(const t of texts)assert.doesNotMatch(t,/T154|iyzico|errorCode|5221|sqlstate/i);
- for(const c of ['second_partial','exceeds','fully_refunded','hold','stale','rejected'])assert.ok(REFUSED.has(c));
+ for(const c of ['second_partial','exceeds','fully_refunded','hold','stale','decision_exists','rejected'])assert.ok(REFUSED.has(c));
+ // G10 ek TEST 6 (Sandbox): the losing side of a race on one complaint gets a clear refusal.
+ assert.equal(refundErrorCode('T154 decision exists'),'decision_exists');
  for(const c of ['created','already','completed','processing','verifying','review','ok'])assert.ok(!REFUSED.has(c));
  assert.match(RESULT_TEXT.created,/paranın müşteriye iade edildiği anlamına gelmez/);
 });
