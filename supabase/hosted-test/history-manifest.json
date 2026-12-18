@@ -406,6 +406,14 @@
    "md5_statements": "1b326da72ec9df140a71514b4d3f528f",
    "file": "history/20261222110000_t154_g11_payout_gate_privilege.json",
    "repo_migration": "supabase/migrations/20261222110000_t154_g11_payout_gate_privilege.sql"
+  },
+  {
+   "version": "20261223100000",
+   "name": "t154_g12_refund_report_evidence",
+   "statements": 1,
+   "md5_statements": "72cf1543f302120262d6ef168d50a141",
+   "file": "history/20261223100000_t154_g12_refund_report_evidence.json",
+   "repo_migration": "supabase/migrations/20261223100000_t154_g12_refund_report_evidence.sql"
   }
  ]
 }
