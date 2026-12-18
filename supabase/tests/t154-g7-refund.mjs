@@ -23,8 +23,10 @@ declare d uuid; v jsonb; cl jsonb; j jsonb; op text; n int; prior int:=0; target
 begin
  foreach n in array array[2000,8000] loop
  if prior=2000 then
-  perform pg_temp.expect_error($q$${decide(5001,2000)}$q$,'partial limit');
-  perform pg_temp.expect_error($q$${decide(8000,2000)}$q$,'invalid decision');
+  -- Founder decision 18.12.2026: after one partial refund only the whole remaining amount may be refunded.
+  perform pg_temp.expect_error($q$${decide(5001,2000)}$q$,'second partial refund not allowed');
+  perform pg_temp.expect_error($q$${decide(8000,2000)}$q$,'second partial refund not allowed');
+  perform pg_temp.expect_error($q$${decide(8001,2000,true)}$q$,'exceeds remaining');
  end if;
  select public.t154_decide_reviewed('${admin}',(select id from service_complaints where idempotency_key='r2-test-complaint'),'${id}',n,'Synthetic refund',prior,n=8000) into d;
  perform pg_temp.expect_error(format('select public.t154_decide_reviewed(%L,%L,%L,1,%L,%s,false)','${admin}',(select complaint_id from public.t154_refund_decisions where id=d),'${id}','Another decision',prior),'decision exists');
@@ -45,15 +47,16 @@ begin
  end loop;
 end $$;rollback;`;
 sql(probe); console.log('partial/full net PASS');
+// A second partial refund (any amount, including the old exact-limit case) is refused before any reservation.
 for(const next of [5000,2500]){
  const q=probe.replace('[2000,8000]','[2000,'+next+']').replace('n=8000','false').replace('5000 else 0','5000 else '+(5000-next));
- sql(q);
+ assert.throws(()=>execFileSync('docker',args,{input:q,encoding:'utf8',stdio:['pipe','pipe','pipe']}),e=>/second partial refund not allowed/.test(e.stderr));
 }
 sql(probe.replace('[2000,8000]','[10000]').replace('n=8000','true').replace('5000 else 0','0 else 0'));
-console.log('partial/partial, exact limit, full PASS');
+console.log('partial then second partial refused, direct full PASS');
 sql(setup+'commit;');
 for(const q of [decide(0),decide(-1),decide(10001),decide(7001),decide(2000,0,false,user)]){
- const [r]=await race(q);assert.equal(r.status,'rejected');assert.match(r.reason.stderr,/invalid decision|forbidden|exceeds captured|partial limit/);
+ const [r]=await race(q);assert.equal(r.status,'rejected');assert.match(r.reason.stderr,/invalid decision|forbidden|exceeds captured|exceeds remaining|partial limit/);
 }
 const winners=await race(decide(2000),decide(3000),decide(10000,0,true));
 assert.equal(winners.filter(x=>x.status==='fulfilled').length,1);

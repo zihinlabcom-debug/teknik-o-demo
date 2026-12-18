@@ -30,7 +30,7 @@ const scenario=(name,body,pre='',mid='')=>{sql(setup(pre,mid)+`do $$ declare d u
  ${body}
 end $$; rollback;`);console.log(name+' PASS');};
 
-scenario('F02 write-ahead partial, single dispatch, second partial (case 10)',`
+scenario('F02 write-ahead partial, single dispatch; second partial refused (founder decision 18.12.2026, case 10)',`
  d:=pg_temp.dec(2000,0,false); v:=pg_temp.st('open',d,'{"writeAhead":true}'); op:=v->>'operationId';
  perform pg_temp.assert_true(pg_temp.stage(d)='opened','opened');
  cl:=pg_temp.st('claim',d); tok:=cl->>'claimToken';
@@ -53,14 +53,11 @@ scenario('F02 write-ahead partial, single dispatch, second partial (case 10)',`
  perform pg_temp.assert_true(public.t154_review_step('next') is null,'closed');
  perform pg_temp.assert_true(not exists(select from public.t154_refund_recovery where decision_id=d),'not listed');
  perform pg_temp.assert_true((select technician_minor=2000 and platform_minor=0 from t154_marketplace_adjustments where decision_id=d),'commission kept');
- d2:=pg_temp.dec(3000,2000,false); v:=pg_temp.st('open',d2,'{"writeAhead":true}'); op2:=v->>'operationId';
- cl:=pg_temp.st('claim',d2);
- perform pg_temp.st('mark',d2,'{"stage":"share_confirmed","share":"2000"}');
- perform pg_temp.st('mark',d2,'{"stage":"dispatching"}');
- perform pg_temp.st('apply',d2,jsonb_build_object('token',cl->>'claimToken','proof',pg_temp.proof(op2,'30.00')));
- perform pg_temp.book(d2,op2,2000);
- perform pg_temp.assert_true((select state='booked' and customer_net_minor=5000 and technician_minor=2000 and platform_minor=3000 from t154_refund_status where id=d2),'cumulative');
- perform pg_temp.assert_true((select count(*)=2 and sum(technician_minor)=5000 from t154_marketplace_adjustments),'no double deduction');
+ perform pg_temp.expect_error($q$select pg_temp.dec(3000,2000,false)$q$,'T154 second partial refund not allowed');
+ perform pg_temp.assert_true((select count(*)=1 from t154_refund_decisions where intent_id='${id}'),'no second decision');
+ perform pg_temp.assert_true((select count(*)=1 from finance_iyzico_operations where intent_id='${id}' and operation='refund'),'no second reservation or provider refund');
+ perform pg_temp.assert_true(pg_temp.dec(2000,0,false)=d,'same decision replays to the same identity');
+ perform pg_temp.assert_true((select count(*)=1 and sum(technician_minor)=2000 from t154_marketplace_adjustments),'no double deduction');
  perform pg_temp.assert_true((select count(*) from t100_private.g10_refund_audit where decision_id=d)>=6,'audit trail');`);
 
 scenario('F02 resume: share reduced, refund never dispatched (case 2), concurrent resume refused (case 8)',`
