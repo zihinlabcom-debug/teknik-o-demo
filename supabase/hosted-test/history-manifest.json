@@ -462,6 +462,22 @@
    "md5_statements": "d807bd201b0996ccaefce8eeb829069e",
    "file": "history/20261223160000_t154_cancel_scope_and_provider_day.json",
    "repo_migration": "supabase/migrations/20261223160000_t154_cancel_scope_and_provider_day.sql"
+  },
+  {
+   "version": "20261223170000",
+   "name": "t154_dual_report_refund_recovery",
+   "statements": 1,
+   "md5_statements": "0db62478b15c727819565f2108e6bdb0",
+   "file": "history/20261223170000_t154_dual_report_refund_recovery.json",
+   "repo_migration": "supabase/migrations/20261223170000_t154_dual_report_refund_recovery.sql"
+  },
+  {
+   "version": "20261223180000",
+   "name": "t154_refund_report_lease_guard",
+   "statements": 1,
+   "md5_statements": "beaa4cd465f68c76d62e34062b225380",
+   "file": "history/20261223180000_t154_refund_report_lease_guard.json",
+   "repo_migration": "supabase/migrations/20261223180000_t154_refund_report_lease_guard.sql"
   }
  ]
 }
