@@ -366,6 +366,14 @@
    "md5_statements": "2bdf1500e02696410d1a12fe02ba2c7c",
    "file": "history/20261221140000_t154_g10_f05_watch_full_close.json",
    "repo_migration": "supabase/migrations/20261221140000_t154_g10_f05_watch_full_close.sql"
+  },
+  {
+   "version": "20261221150000",
+   "name": "t154_g10_single_partial_refund",
+   "statements": 1,
+   "md5_statements": "de2afaedeba218fcf7e420a61c21fcb3",
+   "file": "history/20261221150000_t154_g10_single_partial_refund.json",
+   "repo_migration": "supabase/migrations/20261221150000_t154_g10_single_partial_refund.sql"
   }
  ]
 }
