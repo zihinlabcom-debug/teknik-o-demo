@@ -486,6 +486,14 @@
    "md5_statements": "5321744e0a1bfed83858e5a51d3b3320",
    "file": "history/20261223190000_t154_cancel_report_pages_insert.json",
    "repo_migration": "supabase/migrations/20261223190000_t154_cancel_report_pages_insert.sql"
+  },
+  {
+   "version": "20261223191000",
+   "name": "t154_daily_external_reconciliation",
+   "statements": 1,
+   "md5_statements": "8898df9e98b7c0e5444472843d39eea7",
+   "file": "history/20261223191000_t154_daily_external_reconciliation.json",
+   "repo_migration": "supabase/migrations/20261223191000_t154_daily_external_reconciliation.sql"
   }
  ]
 }
