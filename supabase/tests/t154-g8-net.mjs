@@ -19,8 +19,9 @@ declare d uuid; v jsonb; cl jsonb; j jsonb; op text; n int; prior int:=0; target
 begin
  foreach n in array array[2000,8000] loop
  if prior=2000 then
-  perform pg_temp.expect_error($q$${decide(5001,2000)}$q$,'partial limit');
-  perform pg_temp.expect_error($q$${decide(8000,2000)}$q$,'invalid decision');
+  -- G10 ek talimat (founder decision 18.12.2026): a second partial is refused by the single-partial rule first.
+  perform pg_temp.expect_error($q$${decide(5001,2000)}$q$,'second partial refund not allowed');
+  perform pg_temp.expect_error($q$${decide(8000,2000)}$q$,'second partial refund not allowed');
  end if;
  select public.t154_decide_reviewed('${admin}',(select id from service_complaints where idempotency_key='r2-test-complaint'),'${id}',n,'Synthetic refund',prior,n=8000) into d;
  perform pg_temp.expect_error(format('select public.t154_decide_reviewed(%L,%L,%L,1,%L,%s,false)','${admin}',(select complaint_id from public.t154_refund_decisions where id=d),'${id}','Another decision',prior),'decision exists');
@@ -46,10 +47,19 @@ begin
 end $$;rollback;`;
 
 sql(probe);
+// G10 ek talimat (founder decision 18.12.2026): after one booked partial refund a second partial (5000 or 2500) is
+// refused with no decision, no movement and the net payout unchanged; only the whole remaining amount stays allowed.
 for(const next of [5000,2500]){
- sql(probe.replace('[2000,8000]','[2000,'+next+']').replace('n=8000','false').replace('5000 else 0','5000 else '+(5000-next)));
+ const tail=' end loop;\nend $$;rollback;';
+ assert.ok(probe.endsWith(tail));
+ sql(probe.replace('[2000,8000]','[2000]').slice(0,-tail.length)+` end loop;
+ perform pg_temp.expect_error($q$${decide(next,2000)}$q$,'second partial refund not allowed');
+ perform pg_temp.assert_true((select count(*)=1 from public.t154_refund_decisions),'no second decision');
+ perform pg_temp.assert_true((select count(*)=1 from public.t154_marketplace_adjustments),'no second movement');
+ perform pg_temp.assert_true((select technician_minor=5000 from public.t154_refund_status where id=d),'net unchanged');
+end $$;rollback;`);
 }
-console.log('net, legacy shield, cumulative, exhausted and full PASS');
+console.log('net, legacy shield, second partial refused, exhausted and full PASS');
 
 const release=probe.replace('[2000,8000]','[2000]').replace(' delete from t100_private.g8_scope;',`
  declare asg uuid; tok uuid; tk text:=pg_temp.h('synthetic-tech1-key-a5'); m jsonb; r jsonb; reason text;
