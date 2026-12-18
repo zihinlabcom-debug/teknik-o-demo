@@ -438,6 +438,14 @@
    "md5_statements": "d9d38a762574f044fe7e989cdf9c95ce",
    "file": "history/20261223130000_t154_unavailable_auto_cancel.json",
    "repo_migration": "supabase/migrations/20261223130000_t154_unavailable_auto_cancel.sql"
+  },
+  {
+   "version": "20261223140000",
+   "name": "t154_unavailable_terminal_bridge",
+   "statements": 1,
+   "md5_statements": "8578ec4f9f0e7fe879dea181a11f0ce1",
+   "file": "history/20261223140000_t154_unavailable_terminal_bridge.json",
+   "repo_migration": "supabase/migrations/20261223140000_t154_unavailable_terminal_bridge.sql"
   }
  ]
 }
