@@ -36,7 +36,11 @@ Bu raporda **YEREL**, **TEST veritabanı**, **SAĞLAYICI RAPORU (imzasız)** ve 
 
 ## 6. T149 çoklu ödeme tam iade
 
-Önceki Görev 12 raporunda T149 eşdeğerleri yalnız yerel olarak geçti; tarihsel fikstür testi atlandı. Ürün kuralı: bir kısmi iade, ardından kalanın tam iadesi mümkün; ikinci kısmi iade yasak. **Durum: ÇALIŞTIRILMADI.** Yeni ana+ek ödemeli Sandbox siparişi, iki sağlayıcı iadesi, toplam sınırı, dengeli defter ve kalıcı hakediş engeli henüz test edilmedi.
+Önceki Görev 12 raporunda T149 eşdeğerleri yalnız yerel olarak geçti; tarihsel fikstür testi atlandı. Ürün kuralı: bir kısmi iade, ardından kalanın tam iadesi mümkün; ikinci kısmi iade yasak. Yeni ana+ek ödemeli Sandbox siparişi oluşturuldu; iki sağlayıcı iadesi, toplam sınırı, dengeli defter ve kalıcı hakediş engeli henüz doğrulanmadı.
+
+**Yeni TEST/Sandbox zinciri:** Gerçek müşteri oturumunda `dcc116a3-8955-4128-b6da-0619e0bfee00` siparişi açıldı. Kullanıcının kart adımıyla `39446995` ödeme, 1.983,75 TL imzalı PRE_AUTH doğrulandı. Gerçek usta onayıyla tur 1 `accepted`, iş `612f12ae-c4d2-4334-97ab-0db8e7a66de3` `assigned`; randevu mevcut Preview ekranından 19.12.2026 03:00 TSİ olarak kaydedildi. Ek maliyet ekranında normal yeni işin yanlışlıkla yalnız `T154 G8 ` başlıklı test işlerini kabul eden özel hedef hakediş moduna girdiği bulundu. `36424cb5` ile form iş kapsamına göre standart tutar veya G8 hedef modu kullanacak şekilde düzeltildi; technician Preview `36424cb5` READY. 200 TL talep `5574bf6a-536d-4f84-bcd3-23c44ede7846` usta, admin ve müşteri TEST oturumlarında oluşturulup onaylandı. Ana ödeme imzalı capture `39446995` 1.983,75 TL; ek ödeme kullanıcı kart adımıyla imzalı direct charge `39447117` / kalem `41415317` 200 TL. İki intent `captured`; toplam 2.183,75 TL. Usta tamamlanma bildirimi `t100_completion_reports` içinde 18.12.2026 23:14:15 UTC'de kaydedildi. Müşteri “HAYIR” kararıyla TEST şikâyeti `8c2db196-db17-44b0-ae86-d8b59e897201` açıldı.
+
+**Tam iade engeli:** Admin finans ekranında ek ödeme için 200 TL tam iade formu gerçek oturumda gönderildi; uygulama “girilen bilgiler bu sipariş için geçerli değil” diyerek reddetti. TEST'te yeni iade kararı, iade operasyonu veya sağlayıcıya iade çağrısı oluşmadı. Okuma incelemesinde henüz `finance_payout_assignments` satırı yok; mevcut `t154_decide_reviewed` bunu ön koşul sayıyor. Şikâyet yönetimindeki “TAMAMLANMAMIŞ HİZMETİ FİNANSAL KAPAT” düğmesi ise şikâyete bağlı en az bir kanıt dosyası olmadan kapalı. Mevcut şikâyete dosya ekleme arayüzü bulunmadı; kanıt üretip hizmet kanıtı gibi sunulmadı. **Durum: iki gerçek Sandbox tahsilatı BAŞARILI; iki parçalı tam iade ve pay/defter kapanışı ENGELLİ, başarı iddiası yok.**
 
 ## 7. Günlük dış mutabakat
 
@@ -57,3 +61,71 @@ Mevcut `open_service_distribution_round` ve `process_service_job_appointment_tim
 ## 11. Sınırlar ve kalan bağımlılıklar
 
 Üç başarısız kart denemesi, T149 tam iade, günlük mutabakattaki tek açık fark, vadesi gelen hakediş ve iki atama kontrolünün tamamı açık. Atlanan veya bekleyen senaryolar başarılı sayılmıyor. Sağlayıcı raporları imzasızdır; `signature_verified` bunlara dayanarak `true` yapılmadı. Yeni sentetik sipariş ve eski kayıt sorgusu birbirine karıştırılmadı.
+
+## 12. Claude devralma kontrolü (19.12.2026 02:26 TSİ)
+
+- **Git:** HEAD, yerel origin ref'i ve canlı `git ls-remote` aynı: `36424cb577326f9c60ac828f44b35f0a56b71302`. Tek izlenen ilgili değişiklik bu rapordaki T149 paragrafı (devir notuyla aynı). Codex uygulaması açık; 02:24'ten sonra depoda yeni dosya değişikliği yok.
+- **Yedek:** `C:\Users\ibetu\hizmetpey-backups\t154-g13-claude-20261219-0226`; 14 ilgili dosya + `local.diff`, SHA-256 14/14 eşleşti.
+- **TEST:** migration başı `20261223191000`, toplam 60 kayıt. Preview: customer, technician, admin `36424cb5` READY (TEST veritabanı + Vercel API). Hedef dışı `hizmetpey-t112-native` ERROR, `teknik-o-demo` CANCELED.
+- **Ek maliyet formu (`36424cb5`):** commit edilmiş, push edilmiş ve üç Preview'da yayında. Normal işte standart form gerçek usta Preview'ında kullanıldı (Codex, UI). G8 başlıklı yeni işte geriye uyumluluk canlı olarak denenmedi; yalnız kod ve TypeScript düzeyinde.
+- **T149 siparişi `dcc116a3` (TEST, salt okunur):** ana intent 1.983,75 TL `captured`, ek intent 200 TL `captured`, iade 0; işlemler yalnız imzalı authorize, capture ve direct_charge. Finalization 0, pay ataması 0, defter 4 satır; tamamlanma raporu yanıtı "no", şikâyet bağlı, müşteri yanıt sonu 19.12 23:14:15 UTC. Yeni işlem gönderilmedi.
+- **Engelin kök nedeni:** müşteri şikâyete kanıt dosyasını yalnız şikâyeti açarken ekleyebiliyor (`createCustomerComplaint` → `uploadCaseEvidence`); sonradan bilgi talebine verilen yanıt yalnız metin (`t111_information_responses`). "Tamamlanmamış hizmeti finansal kapat" kararı en az bir şikâyet kanıtı istiyor. Bu mevcut ürün kuralı; değiştirilmedi. `dcc116a3` bu yolla kapatılamaz. Ek intent için finans ekranındaki iade ise pay ataması olmadığı için reddediliyor; bu da tamamlanmamış hizmette beklenen davranış.
+- **Sonraki adım:** T149 tam kapanışı için şikâyeti kanıt dosyasıyla açılan yeni bir ana + ek ödemeli Sandbox siparişi gerekiyor. Kart ve 3D Secure adımları kullanıcıda.
+- **24 saat:** O4 (`af3011e6`) 06:00:48, O6 (`feef5fce`) 15:25:09, O11 (`c8713378`) ana + ek 20:34:39. 02:27 itibarıyla dördü de `verified`, `approved_at` boş; **vadesi gelmedi, BEKLİYOR.**
+
+## 13. T149 — yeni çoklu ödemeli sipariş ve tam finansal kapanış (19.12.2026 02:30–02:40 TSİ)
+
+**Neden yeni sipariş:** `dcc116a3`'ün şikâyetinde kanıt dosyası yok ve sonradan eklenemiyor (bölüm 12). Bu siparişe dokunulmadı; iki intent hâlâ `captured`, iade 0, şikâyet `under_review`.
+
+| Adım | Kimlik | Kanıt |
+|---|---|---|
+| Talep, 1×3'lü + 1×berjer, 1.983,75 TL | sipariş `310b0b08-0800-4927-b1ea-ef1a39af4121` | UI (müşteri) |
+| PreAuth (kart kullanıcıda) | intent `19d2d373`, ödeme `39447201`, imzalı | SANDBOX |
+| Usta kabulü, randevu 04:00 | dağıtım `abe5aa55`, iş `0b3a020c-ae8f-4fb1-a585-fce3f7aa7268` | API (usta oturumu) |
+| 200 TL ek maliyet, standart form | talep `23e14e49-1086-49d0-a8dc-c81ad097ae07` | UI; `36424cb5` düzeltmesi yeni normal işte de standart formu açtı |
+| Yönetici onayı, müşteri kabulü | aynı talep → `customer_accepted` | UI |
+| Ana tahsilat (capture) 1.983,75 TL | `39447201`, imzalı | SANDBOX |
+| Ek tahsilat (direct charge, kart kullanıcıda) 200 TL | intent `8acca0f4`, ödeme `39447208`, imzalı | SANDBOX |
+| Usta işi başlattı ve tamamladı | `awaiting_customer` | API (usta oturumu) |
+| Müşteri "HAYIR" | rapor `40ae9f08…`, yanıt `no` | UI |
+| Şikâyet + kanıt dosyası | şikâyet `a0f19c8c-af3b-4164-9395-613cbcfcc989`, kanıt `ff7bcf25` (`t154-g13-test-kanit.png`) | UI. **Dosya "TEST – sentetik kanıt, gerçek hizmet kanıtı değildir" yazılı üretilmiş bir görsel; gerçek hizmet kanıtı olarak sunulmuyor.** |
+| Yönetici "Tamamlanmamış hizmeti finansal kapat" | finalization `8e6f7a55-f19a-40d1-8b87-b8014cae284d`, refund, 2.183,75 TL, `multi_payment=true` | UI |
+
+**Kimlik eşleşmesi (TEST, salt okunur):** `a0f19c8c` şikâyetin kimliği, `310b0b08` siparişin kimliği; yönetici ekranı şikâyeti sipariş numarasıyla gösteriyor. `service_complaints.a0f19c8c.service_request_id = 310b0b08`; kanıt `ff7bcf25.complaint_id = a0f19c8c`; `t100_completion_reports` ve `t100_reviews` aynı şikâyete, aynı işe (`0b3a020c`) ve aynı siparişe bağlı. Finalization `8e6f7a55` aynı sipariş ve işe ait. Son 15 dakikada başka siparişte finalization oluşmadı. Onay düğmesi tıklanmadan önce düğmenin bulunduğu kartın "Talep 310b0b08" kartı olduğu ekranda doğrulandı.
+
+**Sonuç (gerçek zamanlayıcı, elle tetikleme yok):**
+- İki iade operasyonu: ana `39447201` 1.983,75 TL ve ek `39447208` 200 TL; ikisi de `succeeded` ve `signature_verified=true` (SANDBOX imzalı yanıt). Toplam iade 2.183,75 TL = toplam tahsilat; fazla iade yok.
+- Finalization `verified` (23:38:07 UTC); iki intent `refunded`, iade tutarları 1.983,75 ve 200.
+- Defter: 8 satır (2 tahsilat + 2 iade işlemi); `provider_clearing` net 0, `service_settlement` net 0.
+- Sipariş `cancelled`; hakediş ataması 0. Bu sipariş pazaryeri kalemi (`finance_payment_items`) üretmeyen T100 akışında; usta ve HizmetPey payı hiç yazılmadığı için ters pay kaydı gerekmedi ve yeniden açılacak hakediş yok.
+- Açık mutabakat farkı yok.
+- **Durum: T149 çoklu ödemeli tam finansal kapanış BAŞARILI (TEST + SANDBOX imzalı iade yanıtları).**
+
+**Sınırlar:**
+- Pazaryeri (alt üye işyeri) çoklu ödeme tam iadesi bu siparişte denenmedi.
+- Aynı kararın HTTP düzeyinde yeniden gönderilmesi denenmedi; ekran artık "Yeni bir karşıt işlem başlatılamaz" gösteriyor.
+- Kısmi iade ardından kalan tutarın iadesi bu siparişte denenmedi (Görev 10 O3/O5'te kanıtlı).
+- Şikâyet kaydı `under_review` kaldı; `t100_reviews` `resolved` oldu. Şikâyetin nihai kararı ayrı yönetici adımı.
+- Sağlayıcı raporundan ayrıca doğrulama yapılmadı; yerel ağdan `sandbox-api.iyzipay.com` erişimi yok.
+
+## 14. İptal sonrası eski teklif ve atama kontrolleri (19.12.2026 02:45 TSİ)
+
+**İptal sonrası eski teklif (API, gerçek usta oturumu):** otomatik iptal edilen `57e1d136` siparişinin üç teklifinin adayı oturumdaki usta (`c1a3e33f`). Son (`55f54534`) ve ilk (`cc5299fe`) teklif usta oturumundan kabul edilmeye çalışıldı. İkisi de HTTP 409 döndü: "Kayıt artık kabul edilebilir durumda değil." Sonrasında TEST: iş 0, sipariş `cancelled`, teklifler `expired`, intent `voided`, sağlayıcı işlemi sayısı değişmedi (3). **Durum: BAŞARILI.** Sınır: teklifler zaten süresi dolmuş durumdaydı; bu deneme iptal kilidini süre dolumundan ayrı göstermiyor. İptal ile kabulün aynı anda geldiği yarış yalnız yerel testte kanıtlı (G12, `t154-g12-f09-race.mjs`).
+
+**Randevu oluşturmayan ustanın değiştirilmesi (TEST, mevcut kayıt `50d52271`):** usta 18.12 23:22'de kabul etti. Randevu süresi 00:25:08'de doldu ve 00:26:02'de aynı anda `job.appointment_timeout`, `job.cancelled` ve `distribution.redistributed` (`reset_to_round=1`) kaydedildi. Yeni turlarda (00:26, 00:33, 00:40) zaman aşımına uğrayan usta aday olarak yer almadı. Üç tur 00:47'de tükendi ve ücretsiz iptal (`feeMinor=0`) başladı. **Durum: KISMEN BAŞARILI.** Ustanın işten çıkarılması ve yeniden dağıtım kanıtlı; başka bir ustanın işi devralması kanıtlanmadı.
+
+**İlk usta kabul etmezse ikinci uygun ustaya yönlendirme:** son 3 günde TEST'te tüm dağıtımlarda tek uygun usta var (`c1a3e33f`); toplamda 4 usta aday olmuş. Testi geçirmek için usta uygunluğu veya hesap oluşturulmadı. **Durum: ENGELLİ.** Bağımlılık: TEST'te bölge ve hizmet için uygun ikinci bir test usta hesabı.
+
+## 15. Üç deneme hakkının açılmamasının kök nedeni (19.12.2026 02:55 TSİ)
+
+**TEST kaydı (`9514cdc8`):** `direct_charge` `unknown`, `signature_verified=false`, `error_code=10051`, `payment_id` boş. Ardından yapılan imzalı sorgu (`retrieve`) da aynı imzasız `10051` yanıtını aldı ve `unknown` kaldı; intent `requires_review`.
+
+**Kod:** `iyzico-adapter.ts` reddi yalnız imzası doğrulanmış bir sorgu `paymentStatus=FAILURE` döndürürse kesin sayıyor (`iyzico-operation-manager.ts`, mutabakat dalı). iyzico reddedilen kart ödemesinde hem ödeme hem sorgu için imzasız hata yanıtı veriyor. Bu yüzden mevcut güvenli kuralla **hiçbir kart reddi kesinleşemiyor** ve ikinci/üçüncü deneme hakkı pratikte hiç açılmıyor. Kod hatası değil; kanıt kaynağının eksikliği.
+
+**Sağlayıcı raporu (GET-only, imzasız, 19.12 02:52):**
+- `/v2/reporting/payment/details?paymentConversationId=hp-direct_charge-d82ff165…`: `paymentId=39444330`, `paymentStatus=0`, `phase=AUTH`, 200 TL, TRY, aynı konuşma kimliği, `NOT_REFUNDED`.
+- `/v2/reporting/payment/transactions?transactionDate=2026-12-18`: iki sayfanın ikisi de okundu; bu konuşma kimliğiyle kayıt yok.
+- **Karşılaştırma (başarılı ek ödeme `39447208`, sipariş `310b0b08`):** detay `paymentStatus=1`; 19.12 günlük raporunda `PAYMENT`, durum 1, 200 TL var.
+- **Resmî doküman** (https://docs.iyzico.com/ek-servisler/raporlama-servisi): `paymentStatus` 0=Failure, 1=Success, 2=INIT_THREEDS, 3=CALLBACK_THREEDS. Reddedilen kart ödemesinin raporda görüneceği ve günlük raporun başarısız ödemeleri içermediği **açıkça yazmıyor**; bu iki nokta gözleme dayanıyor.
+
+**Durum: ENGELLİ (kanıt modeli kararı bekliyor).** Kart reddi, iptal/iade için kullanılan "çift imzasız rapor" modeline benzer şekilde kesinleştirilebilir: detayda `paymentStatus=0` + tutar, para birimi ve konuşma kimliği eşleşmesi + günün bütün sayfalarında aynı konuşma kimliğiyle `PAYMENT` olmaması. Farkı şu: iptal ve iade kapanışı para hareketini sonlandırıyor; bu ise **yeni bir tahsilat denemesine izin veriyor**. Kanıt yanlışsa müşteriden ikinci kez çekim yapılabilir. Bu nedenle geliştirme yapılmadı; kullanıcı onayı isteniyor. `9514cdc8` kaydına dokunulmadı.
