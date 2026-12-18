@@ -13,8 +13,13 @@ test('G1-CC1 concurrent customer cancel and completion+YES reserve exactly one f
   for(let i=0;i<5;i++){
     const f=job(1500,'cc1-'+randomUUID());
     const r=await Promise.all([sqlAsync(cancelSql(f)),sqlAsync(completeYesSql(f))]);
-    const fin=sql(`select coalesce(string_agg(action,','),'') from public.t100_finalizations where service_request_id='${f.request}'`);
-    assert.ok(['cancel','distribute'].includes(fin),`round ${i}: finalizations=${fin} results=${JSON.stringify(r.map(x=>x.ok))}`);
+    // Exactly one direction is reserved. A cancel creates its cancellation and cancel finalization at once; a
+    // completion+YES records the YES answer and the T100 tick prepares the distribute finalization later (G11: the
+    // round fails only when YES wins, because no finalization exists yet at this point).
+    const dir=sql(`select coalesce((select string_agg(action,',') from public.t100_finalizations where service_request_id='${f.request}'),'')
+      ||'|'||(select count(*) from public.t100_cancellations where service_request_id='${f.request}')
+      ||'|'||(select count(*) from public.t100_completion_reports where job_id='${f.job}' and voided_at is null and response='yes')`);
+    assert.ok(['cancel|1|0','distribute|0|1','|0|1'].includes(dir),`round ${i}: direction=${dir} results=${JSON.stringify(r.map(x=>x.ok))}`);
     assert.equal(r.filter(x=>x.ok).length>=1,true);
     assert.equal(sql(`select count(*) from public.finance_transactions where service_request_id='${f.request}' and operation='capture'`),'0','no capture before the worker');
   }
