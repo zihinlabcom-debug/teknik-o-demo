@@ -126,19 +126,19 @@ test('guard: pending files must be new, ordered, inside supabase/migrations and 
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'t151-guard-'));
   try{
     const w=(n,sql)=>{fs.writeFileSync(path.join(dir,n),sql);return path.join(dir,n);};
-    const ok1=w('20261222000000_t152_example.sql','begin;\ncreate table public.t152_x(id int);\ncommit;\n');
-    const ok2=w('20261222000001_t152_example2.sql','select 1;\n');
+    const ok1=w('20991222000000_t152_example.sql','begin;\ncreate table public.t152_x(id int);\ncommit;\n');
+    const ok2=w('20991222000001_t152_example2.sql','select 1;\n');
     const r=evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[ok1,ok2],migrationsDir:dir});
-    assert.deepEqual(r.pending.map(p=>p.version),['20261222000000','20261222000001']);
+    assert.deepEqual(r.pending.map(p=>p.version),['20991222000000','20991222000001']);
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[ok2,ok1],migrationsDir:dir}),'T151_PENDING_REFUSED');
-    const seed=w('20261222000002_t152_seed.sql','insert into public.boiler_fault_candidates(id) values (gen_random_uuid());\n');
+    const seed=w('20991222000002_t152_seed.sql','insert into public.boiler_fault_candidates(id) values (gen_random_uuid());\n');
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[seed],migrationsDir:dir}),'T151_SEED_IN_SCHEMA');
-    const city=w('20261222000003_t152_city.sql','INSERT INTO cities (name) VALUES (\'x\');\n');
+    const city=w('20991222000003_t152_city.sql','INSERT INTO cities (name) VALUES (\'x\');\n');
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[city],migrationsDir:dir}),'T151_SEED_IN_SCHEMA');
     const badName=w('t152.sql','select 1;');
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[badName],migrationsDir:dir}),'T151_PENDING_REFUSED');
     refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[ok1]}),'T151_PENDING_REFUSED'); // outside supabase/migrations
-    refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[path.join(dir,'20261222000009_missing.sql')],migrationsDir:dir}),'T151_PENDING_REFUSED');
+    refusal(()=>evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),pending:[path.join(dir,'20991222000009_missing.sql')],migrationsDir:dir}),'T151_PENDING_REFUSED');
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
