@@ -9,7 +9,7 @@ const MAX_BODY=1_000_000;
 const MAX_PAGES=100;
 type Json=Record<string,unknown>;
 export type CancelReportScope=Readonly<{
- paymentId:string;requestId:string;conversationId:string;amountMinor:number;currency:'TRY';
+ paymentId:string;requestId:string;authorizationConversationId:string;conversationId:string;amountMinor:number;currency:'TRY';
 }>;
 export type CancelReportEvidence=Readonly<{
  paymentId:string;requestId:string;conversationId:string;refundId:string;
@@ -42,12 +42,16 @@ async function get(config:IyzicoSandboxConfig,path:string,params:URLSearchParams
 export async function readCancelReport(scope:CancelReportScope,config:IyzicoSandboxConfig,
  fetchImpl:typeof fetch=fetch,randomKey:()=>string=createIyzicoRandomKey):Promise<CancelReportEvidence>{
  if(!/^\d{1,24}$/.test(scope.paymentId)||!/^[-\w]{8,128}$/.test(scope.requestId)||
+  !/^[A-Za-z0-9:_-]{8,128}$/.test(scope.authorizationConversationId)||
   !/^[A-Za-z0-9:_-]{8,128}$/.test(scope.conversationId)||
   !Number.isSafeInteger(scope.amountMinor)||scope.amountMinor<=0||scope.currency!=='TRY')fail();
  const detail=await get(config,DETAIL_PATH,new URLSearchParams({paymentId:scope.paymentId}),fetchImpl,randomKey);
  if(detail.status!=='success'||!Array.isArray(detail.payments)||detail.payments.length!==1)fail();
  const payment=row(detail.payments[0]);
- if(id(payment.paymentId)!==scope.paymentId||payment.basketId!==scope.requestId||payment.currency!=='TRY'||
+ // Detail basketId is iyzico's own numeric basket identifier. The merchant
+ // request UUID appears as basketId in the daily transaction report instead.
+ if(id(payment.paymentId)!==scope.paymentId||payment.paymentConversationId!==scope.authorizationConversationId||
+  reportMinor(payment.price)!==scope.amountMinor||reportMinor(payment.paidPrice)!==scope.amountMinor||payment.currency!=='TRY'||
   payment.paymentRefundStatus!=='TOTALLY_REFUNDED'||!Array.isArray(payment.cancels))fail();
  const matches=payment.cancels.map(row).filter(c=>c.cancelConversationId===scope.conversationId);
  if(matches.length!==1)fail();

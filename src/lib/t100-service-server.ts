@@ -83,9 +83,16 @@ export async function runT100Tick(db:SupabaseClient,deadline=Infinity,batchTest=
        .select('payment_id,conversation_id,amount,currency,service_request_id')
        .eq('intent_id',p.intentId).eq('operation_id',p.operationId).maybeSingle();
       if(error||!original)throw Error('cancel_operation_unavailable');
+      const {data:authorization,error:authorizationError}=await db.from('finance_iyzico_operations')
+       .select('conversation_id,payment_id,amount,signature_verified')
+       .eq('intent_id',p.intentId).eq('operation','authorize').eq('state','succeeded').maybeSingle();
+      if(authorizationError||!authorization||authorization.signature_verified!==true||
+       authorization.payment_id!==original.payment_id||Number(authorization.amount)!==Number(original.amount))
+       throw Error('cancel_authorization_unavailable');
       reportStage='provider_report';
       const evidence=await readCancelReport({paymentId:String(original.payment_id),
-       requestId:String(original.service_request_id),conversationId:String(original.conversation_id),
+       requestId:String(original.service_request_id),authorizationConversationId:String(authorization.conversation_id),
+       conversationId:String(original.conversation_id),
        amountMinor:Math.round(Number(original.amount)*100),currency:original.currency},
        parseIyzicoSandboxConfig(process.env));
       reportStage='database_close';
