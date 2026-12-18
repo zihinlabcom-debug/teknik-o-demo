@@ -422,6 +422,14 @@
    "md5_statements": "812908cfebf1cf1d8207e1284caf5e39",
    "file": "history/20261223110000_t154_g12_pilot_scope.json",
    "repo_migration": "supabase/migrations/20261223110000_t154_g12_pilot_scope.sql"
+  },
+  {
+   "version": "20261223120000",
+   "name": "t154_g12_extra_charge_split",
+   "statements": 1,
+   "md5_statements": "ca3f3b40c4ff1d825cd712fe4f49bf88",
+   "file": "history/20261223120000_t154_g12_extra_charge_split.json",
+   "repo_migration": "supabase/migrations/20261223120000_t154_g12_extra_charge_split.sql"
   }
  ]
 }
