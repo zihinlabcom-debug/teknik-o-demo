@@ -5,6 +5,7 @@ import {IyzicoMarketplaceAdapter} from './iyzico-adapter';
 import {IyzicoMarketplaceClient} from './iyzico-client';
 import {resumedRefundWorker,reviewedRefundWorker} from './iyzico-reviewed-worker';
 import {observeAmbiguousRefund,reconcileReviewedRefund,readShare,type Instruction,type Mark,type ReviewedPorts} from './iyzico-reviewed-refund';
+import {matchRefundReport,readRefundReport} from './iyzico-refund-report';
 
 // The existing authenticated T100 tick takes at most one explicitly opted-in TEST decision.
 // No arbitrary statement, actor, proof or target can be submitted from the HTTP request.
@@ -80,7 +81,17 @@ export async function runReviewedTick(db:SupabaseClient,env=process.env){
  if(mode==='ambiguous'||mode==='book'){
   const original:Instruction=await step('observe2');
   instruction=original;
-  if(mode==='ambiguous')return (await observeAmbiguousRefund({market,mark},original)).state;
+  if(mode==='ambiguous'){
+   const observed=(await observeAmbiguousRefund({market,mark},original)).state;
+   // G12 F08: unsigned report evidence is recorded next to the lock. It never books, unlocks or resends.
+   let report:Record<string,unknown>={state:'unreadable'};
+   try{
+    report={...matchRefundReport({paymentId:original.paymentId,paymentTransactionId:original.paymentTransactionId,
+     operationId:original.operationId,amountMinor:original.amountMinor},await readRefundReport(config,original.paymentId))};
+   }catch{/* A failed or incomplete read is not evidence either way. */}
+   await db.rpc('t154_refund_report_evidence',{p_decision:decision,p_input:{...report,operationId:original.operationId}});
+   return observed;
+  }
   return (await reconcileReviewedRefund(original,{db:port,evidence},'not_approved')).state;
  }
  if(next.data.recover===true){

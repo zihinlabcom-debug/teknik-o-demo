@@ -76,6 +76,9 @@ async function recheck(form:FormData){
  await finish({code:ok?'ok':'error'});
 }
 const tl=(minor:number|null)=>minor==null?'—':(minor/100).toLocaleString('tr-TR',{minimumFractionDigits:2})+' TL';
+const reports:Record<string,string>={reported_success:'İade raporda başarılı görünüyor; imzalı kanıt olmadığı için muhasebe ve kilit değişmez',
+ reported_other:'İade raporda başarısız veya beklemede görünüyor',reported_mismatch:'Rapordaki iade tutarı veya para birimi kararla uyuşmuyor',
+ not_reported:'Raporda bu iade yok',unreadable:'Rapor okunamadı'};
 const refunded:Record<string,string>={yes:'Evet (imzalı)',no:'Hayır',unknown:'Belirsiz, sağlayıcı sonucu doğrulanmadı'};
 const actions:Record<string,string>={repair_plan_required:'G9 onarım planı onayı bekleniyor; otomatik işlem yok',restore_share_review:'Usta payının geri alınması incelemede',
  recheck_only:'Yalnız yeniden sorgulama; iade tekrar gönderilmez',automatic_resume:'İade hiç gönderilmedi; sistem güvenle devam eder',
@@ -156,6 +159,7 @@ export default async function Finance({searchParams}:{searchParams:Promise<{n?:s
  <p>İade {tl(r.amount_minor)} {r.g7_full?'(tam iade)':'(kısmi iade)'} · Önceki usta payı {tl(r.previous_share_minor)} · Güncel hedef pay {tl(r.target_share_minor)}{r.provider_share_minor!=null&&<> · Sağlayıcıda görülen pay {tl(r.provider_share_minor)}</>}</p>
  <p>Sağlayıcı işlem durumu {r.provider_operation_state} · Müşteriye iade: {refunded[r.customer_refunded]??r.customer_refunded} · Aşama {r.stage??'eski kayıt'}</p>
  <p>Son sorgulama {r.last_checked_at?time(r.last_checked_at):'—'} · Kilit nedeni {r.lock_reason??'—'}</p>
+ {r.report_state&&<p>Sağlayıcı raporu (imzasız, kilidi çözmez): {reports[r.report_state]??r.report_state}{r.report_amount_minor!=null&&<> · {tl(r.report_amount_minor)} · iyzico iade no {r.report_refund_tx_id}</>}{r.report_conflict&&<strong> · Raporlar çelişkili</strong>} · Okuma {r.report_read_at?time(r.report_read_at):'—'}</p>}
  <p><strong>Güvenli işlem: {actions[r.safe_action]??r.safe_action}</strong></p>
  {r.stage&&!['repair_plan_required','second_partial_blocked'].includes(r.safe_action)&&<form action={recheck}><input type="hidden" name="decision" value={r.decision_id}/><button>Sağlayıcıyı yeniden sorgula</button></form>}
  </div>)}</section>
