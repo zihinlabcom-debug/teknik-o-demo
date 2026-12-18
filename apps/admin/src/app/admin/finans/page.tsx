@@ -32,7 +32,7 @@ const tl=(minor:number|null)=>minor==null?'—':(minor/100).toLocaleString('tr-T
 const refunded:Record<string,string>={yes:'Evet (imzalı)',no:'Hayır',unknown:'Belirsiz, sağlayıcı sonucu doğrulanmadı'};
 const actions:Record<string,string>={repair_plan_required:'G9 onarım planı onayı bekleniyor; otomatik işlem yok',restore_share_review:'Usta payının geri alınması incelemede',
  recheck_only:'Yalnız yeniden sorgulama; iade tekrar gönderilmez',automatic_resume:'İade hiç gönderilmedi; sistem güvenle devam eder',
- automatic_booking:'İmzalı iade var; eksik kayıt otomatik tamamlanır',none:'Uygulanabilir işlem yok'};
+ automatic_booking:'İmzalı iade var; eksik kayıt otomatik tamamlanır',legacy_review:'G10 öncesi kayıt; otomatik işlem yok, yönetici incelemesi',none:'Uygulanabilir işlem yok'};
 const note=<textarea name="note" placeholder="Gerekçe veya kanıt notu" required minLength={10} maxLength={1000}/>;
 const payment=<><input name="payment" required placeholder="Ödeme kimliği"/><input name="amount" required inputMode="decimal" placeholder="Tutar (TL)"/></>;
 const time=(v:string)=>new Date(v).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'});
