@@ -454,6 +454,14 @@
    "md5_statements": "0c813e8f11ee9e4d6a21f1c71f2e4ab8",
    "file": "history/20261223150000_t154_cancel_report_recovery.json",
    "repo_migration": "supabase/migrations/20261223150000_t154_cancel_report_recovery.sql"
+  },
+  {
+   "version": "20261223160000",
+   "name": "t154_cancel_scope_and_provider_day",
+   "statements": 1,
+   "md5_statements": "d807bd201b0996ccaefce8eeb829069e",
+   "file": "history/20261223160000_t154_cancel_scope_and_provider_day.json",
+   "repo_migration": "supabase/migrations/20261223160000_t154_cancel_scope_and_provider_day.sql"
   }
  ]
 }
