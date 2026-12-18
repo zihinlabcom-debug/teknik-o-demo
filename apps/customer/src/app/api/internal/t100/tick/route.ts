@@ -1,4 +1,5 @@
 import {runReviewedTick} from '@/lib/finance/iyzico/t154-reviewed-tick';
+import {runDailyReportTick} from '@/lib/finance/iyzico/t154-daily-tick';
 import {timingSafeEqual} from 'node:crypto';import {adminSupabase} from '@/lib/account-supabase';
 import {runT100Tick} from '../../../../../../../../src/lib/t100-service-server';
 export async function POST(request:Request){
@@ -17,6 +18,7 @@ export async function POST(request:Request){
    ?await db.rpc('t154_test_watch').then(r=>r.error?'unavailable':r.data,()=> 'unavailable'):'disabled';
   const observed=Date.now();
   const refundReview=observed-start>=9000?'deferred':await runReviewedTick(db).catch(()=>'review');
-  return Response.json({...result,...(batch?{batch:true}:{}),refundReview,watch,elapsedMs:{core:core-start,watch:observed-core,refund:Date.now()-observed}},{headers:{'Cache-Control':'no-store'}});}
+  const daily=Date.now()-start>=9000?'deferred':await runDailyReportTick(db).catch(()=>'unavailable');
+  return Response.json({...result,...(batch?{batch:true}:{}),refundReview,daily,watch,elapsedMs:{core:core-start,watch:observed-core,refund:Date.now()-observed}},{headers:{'Cache-Control':'no-store'}});}
  catch{return Response.json({error:'Sonuçlandırma kuyruğu işlenemedi.'},{status:503});}
 }
