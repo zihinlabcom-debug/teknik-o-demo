@@ -75,6 +75,19 @@ async function recheck(form:FormData){
  }
  await finish({code:ok?'ok':'error'});
 }
+// T154 kalan §3: closes a never-sent second partial refund. The database checks the write-ahead state and fresh signed
+// provider evidence that the share never changed; no provider call and no money movement happen here.
+async function closeUnsent(form:FormData){
+ 'use server';
+ const actor=await requireRole('admin');
+ const decision=String(form.get('decision')??''),reason=String(form.get('note')??'').trim();
+ let ok=false;
+ if(isUuid(decision)&&reason.length>=20&&reason.length<=1000){
+  const {error}=await adminSupabase().rpc('t154_close_unsent_second_partial',{p_admin:actor.id,p_decision:decision,p_reason:reason});
+  ok=!error;
+ }
+ await finish(ok?{code:'closed_unsent',decision}:{code:'close_refused'});
+}
 const tl=(minor:number|null)=>minor==null?'—':(minor/100).toLocaleString('tr-TR',{minimumFractionDigits:2})+' TL';
 const reports:Record<string,string>={reported_success:'İade raporda başarılı görünüyor; imzalı kanıt olmadığı için muhasebe ve kilit değişmez',
  reported_other:'İade raporda başarısız veya beklemede görünüyor',reported_mismatch:'Rapordaki iade tutarı veya para birimi kararla uyuşmuyor',
@@ -83,7 +96,7 @@ const refunded:Record<string,string>={yes:'Evet (imzalı)',no:'Hayır',unknown:'
 const actions:Record<string,string>={repair_plan_required:'G9 onarım planı onayı bekleniyor; otomatik işlem yok',restore_share_review:'Usta payının geri alınması incelemede',
  recheck_only:'Yalnız yeniden sorgulama; iade tekrar gönderilmez',automatic_resume:'İade hiç gönderilmedi; sistem güvenle devam eder',
  automatic_booking:'İmzalı iade var; eksik kayıt otomatik tamamlanır',legacy_review:'G10 öncesi kayıt; otomatik işlem yok, yönetici incelemesi',
- second_partial_blocked:'İkinci kısmi iade kural gereği engelli; otomatik deneme ve sağlayıcı çağrısı yok, uzlaştırma planı bekleniyor',
+ second_partial_blocked:'İkinci kısmi iade kural gereği engelli; otomatik deneme ve sağlayıcı çağrısı yok, gönderilmediği imzalı sağlayıcı kaydıyla doğrulanırsa aşağıdan para hareketi olmadan kapatılabilir',
  retry_limit_review:'Otomatik deneme sınırı doldu; iade gönderilmedi, yönetici incelemesi',none:'Uygulanabilir işlem yok'};
 const note=<textarea name="note" placeholder="Gerekçe veya kanıt notu" required minLength={10} maxLength={1000}/>;
 const payment=<><input name="payment" required placeholder="Ödeme kimliği"/><input name="amount" required inputMode="decimal" placeholder="Tutar (TL)"/></>;
@@ -104,9 +117,11 @@ export default async function Finance({searchParams}:{searchParams:Promise<{n?:s
  db.from('finance_reconciliation_issues').select('id,intent_id,code,created_at').eq('status','open'),
  db.from('t154_refund_claims').select('decision_id'),db.from('t154_refund_status').select('*'),db.from('t154_test_inbox').select('watch_ref,level,delivered_at').is('resolved_at',null).order('delivered_at',{ascending:false}).limit(100),db.from('t154_test_daily').select('run_day,observed_at,summary').order('observed_at',{ascending:false}).limit(3),
  db.from('t154_refund_recovery').select('*').order('created_at',{ascending:false})]);
+ const closedEv=await db.from('operational_events').select('entity_id').eq('event_type','finance.second_partial_closed_unsent');
+ const closedUnsent=new Set((closedEv.data??[]).map(e=>String(e.entity_id)));
  if([cases,journal,runs,decisions,issues,claims].some(r=>r.error))return <p role="alert">Finans kayıtları alınamadı. Şemayı kontrol edin.</p>;
  const booked=(id:string)=>!!journal.data?.some(j=>j.decision_id===id);
- const phase=(id:string)=>decisionPhase(booked(id),recovery.data?.find(r=>r.decision_id===id));
+ const phase=(id:string)=>decisionPhase(booked(id),recovery.data?.find(r=>r.decision_id===id),closedUnsent.has(id));
  const b=balance&&!balance.error?balance.data as Balance:null;
  const tlMinor=(m:number)=>tl(m);
  return <main className="grid gap-5 break-words [&_section]:rounded-xl [&_section]:bg-white [&_section]:p-5 [&_form]:grid [&_form]:gap-2 [&_input]:border [&_input]:p-2 [&_textarea]:border [&_textarea]:p-2 [&_button]:rounded-lg [&_button]:bg-slate-900 [&_button]:p-2 [&_button]:text-white [&_h2]:font-bold">
@@ -161,6 +176,7 @@ export default async function Finance({searchParams}:{searchParams:Promise<{n?:s
  <p>Son sorgulama {r.last_checked_at?time(r.last_checked_at):'—'} · Kilit nedeni {r.lock_reason??'—'}</p>
  {r.report_state&&<p>Sağlayıcı raporu (imzasız, kilidi çözmez): {reports[r.report_state]??r.report_state}{r.report_amount_minor!=null&&<> · {tl(r.report_amount_minor)} · iyzico iade no {r.report_refund_tx_id}</>}{r.report_conflict&&<strong> · Raporlar çelişkili</strong>} · Okuma {r.report_read_at?time(r.report_read_at):'—'}</p>}
  <p><strong>Güvenli işlem: {actions[r.safe_action]??r.safe_action}</strong></p>
+ {r.safe_action==='second_partial_blocked'&&r.dispatched_at==null&&<form action={closeUnsent}><input type="hidden" name="decision" value={r.decision_id}/><textarea name="note" required minLength={20} maxLength={1000} placeholder="Kapatma gerekçesi (en az 20 karakter)"/><button>Gönderilmemiş ikinci kısmi iadeyi kapat (para hareketi yok)</button></form>}
  {r.stage&&!['repair_plan_required','second_partial_blocked'].includes(r.safe_action)&&<form action={recheck}><input type="hidden" name="decision" value={r.decision_id}/><button>Sağlayıcıyı yeniden sorgula</button></form>}
  </div>)}</section>
  <section><h2>İade ve pay kontrolü</h2><p>Pay kaydı banka aktarımını veya sağlayıcı giderinin iadesini doğrulamaz.</p>{statuses.data?.map(s=><p key={s.id}>{s.id} · {s.state} {s.customer_net_minor===0&&s.state==='allocation_review'&&<strong>· Müşteriye tam iade kaydedildi. Satıcı dağılımı ve muhasebe kapanışı incelemede. İadeyi tekrarlamayın.</strong>} · Net ödeme {s.customer_net_minor/100} TL · {s.technician_minor==null?'Pay kesinleşmedi':'Usta '+s.technician_minor/100+' TL · Platform '+s.platform_minor/100+' TL'}</p>)}</section>

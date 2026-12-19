@@ -3,7 +3,8 @@
 
 export type RefundResultCode =
  | 'created' | 'processing' | 'completed' | 'rejected' | 'already' | 'verifying' | 'review'
- | 'second_partial' | 'exceeds' | 'fully_refunded' | 'hold' | 'stale' | 'use_full' | 'decision_exists' | 'ok' | 'error';
+ | 'second_partial' | 'exceeds' | 'fully_refunded' | 'hold' | 'stale' | 'use_full' | 'decision_exists' | 'ok' | 'error'
+ | 'closed_unsent' | 'close_refused';
 
 export const RESULT_TEXT: Record<RefundResultCode,string> = {
  created:'İade talebi oluşturuldu. Sağlayıcı işlemi sırayla başlatılacak; bu, paranın müşteriye iade edildiği anlamına gelmez.',
@@ -20,12 +21,14 @@ export const RESULT_TEXT: Record<RefundResultCode,string> = {
  stale:'Ekrandaki bakiye güncel değil. Sipariş iade durumunu yeniden açıp kontrol edin.',
  decision_exists:'Bu şikâyet için zaten bir iade kararı var (aynı anda gönderilen başka bir işlem olabilir). Yeni karar ve para hareketi oluşturulmadı.',
  use_full:'Girilen tutar kalan bakiyenin tamamı. Bu işlem için “Tamamını iade et” seçeneğini kullanın.',
+ closed_unsent:'Gönderilmemiş ikinci kısmi iade kararı kapatıldı. Müşteriye para gönderilmedi, usta payı değişmedi; ilk kısmi iade geçerli. Para hareketi oluşmadı.',
+ close_refused:'Kapatma reddedildi. Kararın hiç gönderilmediği ve payın değişmediği imzalı sağlayıcı kaydıyla doğrulanamadı veya karar bu işleme uygun değil. Hiçbir kayıt değişmedi.',
  ok:'Kayıt işlendi.',
  error:'İşlem doğrulanamadı. Yeniden göndermeden kayıtları kontrol edin.',
 };
 
 // Which results are a refusal (nothing was created) and which describe an existing refund.
-export const REFUSED:ReadonlySet<RefundResultCode> = new Set(['rejected','second_partial','exceeds','fully_refunded','hold','stale','use_full','decision_exists','error']);
+export const REFUSED:ReadonlySet<RefundResultCode> = new Set(['rejected','second_partial','exceeds','fully_refunded','hold','stale','use_full','decision_exists','error','close_refused']);
 
 // Maps a database refusal to a code. Unknown messages are a generic refusal, never shown verbatim.
 export function refundErrorCode(message:string|undefined|null):RefundResultCode{
@@ -41,8 +44,9 @@ export function refundErrorCode(message:string|undefined|null):RefundResultCode{
 
 export type RecoveryRow={safe_action:string;customer_refunded:string;lock_reason:string|null}|null|undefined;
 // Live phase of a refund decision: completed only with a booked (signed) refund.
-export function decisionPhase(booked:boolean,recovery:RecoveryRow):RefundResultCode{
+export function decisionPhase(booked:boolean,recovery:RecoveryRow,closedUnsent=false):RefundResultCode{
  if(booked)return 'completed';
+ if(closedUnsent)return 'closed_unsent';
  if(!recovery)return 'processing';
  if(['restore_share_review','legacy_review','repair_plan_required','second_partial_blocked','retry_limit_review'].includes(recovery.safe_action)||recovery.lock_reason)return 'review';
  if(recovery.customer_refunded==='unknown'||recovery.safe_action==='recheck_only'||recovery.safe_action==='automatic_booking')return 'verifying';
