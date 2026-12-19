@@ -4,10 +4,20 @@ type Phase='ready'|'working'|'distributed'|'declined'|'review'|'secured'|'exhaus
 // T154 G1 / A02: a verified bank decline keeps the card form open for a new attempt (same or another card).
 const DECLINED_MESSAGE='Kartınız banka tarafından reddedildi; ödeme alınmadı. Aynı kartla yeniden deneyebilir veya farklı bir kart kullanabilirsiniz.';
 const ADDITIONAL_DECLINED_MESSAGE='Ek ödemeniz banka tarafından reddedildi; ödeme alınmadı. Aynı veya farklı bir kartla yeniden deneyebilirsiniz (toplam 3 deneme hakkı).';
+// G13 §5: same wording as the server's 409 refusal (IyzicoAttemptsExhaustedError).
+const ADDITIONAL_EXHAUSTED_MESSAGE='Ek ödeme için üç deneme hakkı kullanıldı. Ana hizmetiniz iptal edilmedi; ek ödeme beklemede ve ustanız bilgilendirildi.';
 type Result={outcome?:string;coreApplied?:boolean;distributionStarted?:boolean;reconciliationRequired?:boolean;error?:string};
-export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialReview=false,threeDSActive=false}:{intentId:string;purpose?:'initial'|'additional';initialReview?:boolean;threeDSActive?:boolean}){
+export function Stage12IyzicoSandboxPayment({intentId,purpose='initial',initialReview=false,threeDSActive=false,attemptsExhausted=false}:{intentId:string;purpose?:'initial'|'additional';initialReview?:boolean;threeDSActive?:boolean;attemptsExhausted?:boolean}){
   const router=useRouter();
-  const [phase,setPhase]=useState<Phase>(initialReview?'review':'ready'),[message,setMessage]=useState<string|null>(null);
+  const exhaustedAtLoad=attemptsExhausted&&purpose==='additional'&&!initialReview;
+  const [phase,setPhase]=useState<Phase>(initialReview?'review':exhaustedAtLoad?'exhausted':'ready'),
+    [message,setMessage]=useState<string|null>(exhaustedAtLoad?ADDITIONAL_EXHAUSTED_MESSAGE:null);
+  // The page re-reads the settled declines after each attempt (router.refresh); the third decline closes the form.
+  useEffect(()=>{
+    if(!attemptsExhausted||purpose!=='additional')return;
+    setPhase(p=>p==='ready'||p==='declined'?'exhausted':p);
+    setMessage(m=>m===null||m===ADDITIONAL_DECLINED_MESSAGE?ADDITIONAL_EXHAUSTED_MESSAGE:m);
+  },[attemptsExhausted,purpose]);
   const [card,setCard]=useState({cardHolderName:'',cardNumber:'',expireMonth:'',expireYear:'',cvc:''});
   const clock=useRef<ActiveTime|null>(null),inflight=useRef(false);
   const [canLeave,setLeave]=useState(false);

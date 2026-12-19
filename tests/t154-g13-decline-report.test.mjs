@@ -165,3 +165,18 @@ test('R-14 migration keeps the evidence unsigned and only re-labels the 10051 di
   assert.match(m,/grant execute on function public\.t154_close_reported_decline\(uuid,text,jsonb\) to service_role/);
   assert.match(m,/revoke all on function public\.t154_close_reported_decline\(uuid,text,jsonb\) from public,anon,authenticated/);
 });
+
+test('R-15 the customer form closes after the third settled decline with the server refusal wording', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const component = await readFile(new URL('../apps/customer/src/components/stage12-iyzico-sandbox-payment.tsx', import.meta.url), 'utf8');
+  const page = await readFile(new URL('../apps/customer/src/app/musteri/taleplerim/[id]/page.tsx', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../apps/customer/src/lib/finance/iyzico/iyzico-stage12-server.ts', import.meta.url), 'utf8');
+  const wording = 'Ek ödeme için üç deneme hakkı kullanıldı. Ana hizmetiniz iptal edilmedi; ek ödeme beklemede ve ustanız bilgilendirildi.';
+  assert.ok(server.includes(wording) && component.includes(`ADDITIONAL_EXHAUSTED_MESSAGE='${wording}'`));
+  // Same settled-decline rule as t154_g1_additional_attempts_exhausted: signed decline or report_declined, three of them.
+  assert.match(page, /o\.state==='report_declined'\|\|o\.state==='declined'&&o\.signature_verified===true/);
+  assert.match(page, /attemptsExhausted=\{settledDeclines\(x\.id\)>=3\}/);
+  assert.match(component, /setPhase\(p=>p==='ready'\|\|p==='declined'\?'exhausted':p\)/);
+  // The exhausted phase hides the card form and the submit button.
+  assert.match(component, /phase!=='exhausted'&&<div className="mt-3 grid grid-cols-2 gap-2">/);
+});
