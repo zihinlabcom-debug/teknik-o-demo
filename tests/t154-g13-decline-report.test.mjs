@@ -173,9 +173,10 @@ test('R-15 the customer form closes after the third settled decline with the ser
   const server = await readFile(new URL('../apps/customer/src/lib/finance/iyzico/iyzico-stage12-server.ts', import.meta.url), 'utf8');
   const wording = 'Ek ödeme için üç deneme hakkı kullanıldı. Ana hizmetiniz iptal edilmedi; ek ödeme beklemede ve ustanız bilgilendirildi.';
   assert.ok(server.includes(wording) && component.includes(`ADDITIONAL_EXHAUSTED_MESSAGE='${wording}'`));
-  // Same settled-decline rule as t154_g1_additional_attempts_exhausted: signed decline or report_declined, three of them.
-  assert.match(page, /o\.state==='report_declined'\|\|o\.state==='declined'&&o\.signature_verified===true/);
-  assert.match(page, /attemptsExhausted=\{settledDeclines\(x\.id\)>=3\}/);
+  // The page reads the marker the database writes at the third settled decline (no direct operation-table read).
+  assert.match(page, /eq\('event_type','additional_cost\.direct_payment_attempts_exhausted'\)/);
+  assert.match(page, /attemptsExhausted=\{attemptsExhausted\(x\.additional_cost_id\)\}/);
+  assert.doesNotMatch(page, /from\('finance_iyzico_operations'\)/);
   assert.match(component, /setPhase\(p=>p==='ready'\|\|p==='declined'\?'exhausted':p\)/);
   // The exhausted phase hides the card form and the submit button.
   assert.match(component, /phase!=='exhausted'&&<div className="mt-3 grid grid-cols-2 gap-2">/);
