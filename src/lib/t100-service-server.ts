@@ -5,6 +5,7 @@ import {processT100Finalization,processT103Finalization,processT142AdditionalFin
 import {createIyzicoStage12Server} from '../../apps/customer/src/lib/finance/iyzico/iyzico-stage12-factory';
 import {parseIyzicoSandboxConfig} from '../../apps/customer/src/lib/finance/iyzico/iyzico-config-contract';
 import {readCancelReport} from '../../apps/customer/src/lib/finance/iyzico/iyzico-cancel-report';
+import {readRefundCommissions} from '../../apps/customer/src/lib/finance/iyzico/t154-refund-commission';
 export type T100ProcessingOutcome={state:string;code?:string};
 function outcome(value:unknown):T100ProcessingOutcome{if(typeof value==='string')return {state:value};if(value&&typeof value==='object'&&typeof (value as T100ProcessingOutcome).state==='string')return value as T100ProcessingOutcome;throw new Error('processing_failed');}
 export async function processRequestFinalization(db:SupabaseClient,requestId:string):Promise<T100ProcessingOutcome>{
@@ -98,6 +99,24 @@ export async function runT100Tick(db:SupabaseClient,deadline=Infinity,batchTest=
     }catch{result.errors++;}
    }
   }
+  // T154 §5: record the per-refund commission iyzico reports as given back (unsigned GET evidence, exact text).
+  // No ledger posting, receivable or earnings change follows from it; a failure only waits for the next hourly claim.
+  let refundCommissions=0;
+  if(batchTest&&Date.now()<deadline){
+   try{
+    const due=await t100Rpc(rpc,'t154_refund_commission_due',{p_limit:1});
+    if(!Array.isArray(due))throw new Error('t154_refund_commission_queue_failed');
+    for(const row of due){
+     const d=row as {intentId:string;paymentId:string;paymentTransactionId:string};
+     const report=await readRefundCommissions(parseIyzicoSandboxConfig(process.env),{paymentId:d.paymentId,paymentTransactionId:d.paymentTransactionId});
+     const saved=await t100Rpc(rpc,'t154_record_refund_commissions',{p_intent:d.intentId,p_report:report}) as {recorded?:number};
+     refundCommissions+=Number(saved?.recorded??0);
+    }
+   }catch(error){
+    const message=error instanceof Error?error.message:'';
+    console.warn('t154_refund_commission_unrecorded',{code:/^[a-z][a-z0-9_]{0,63}$/.test(message)?message:'unverified'});
+   }
+  }
   result.unresolved=result.checked+result.additionalChecked-result.verified;
-  return {...result,cancelProbes,cancelReportsClosed};
+  return {...result,cancelProbes,cancelReportsClosed,refundCommissions};
 }
