@@ -158,6 +158,22 @@ Kullanıcı §15'teki kanıt modelini dar kapsamla onayladı. §5 ve §15'teki "
 - Sağlayıcı çağrısı toplamı: 3 tahsilat + 3 imzalı sorgu = 6; rapor okumaları yalnız GET. 4. istekten sonra (10:53:39) operasyon 6, yetki 3, kanıt 3, finans işlemi 3 — yeni kayıt yok, son operasyon 10:51:22. Her denemenin konuşma kimliği farklı ve kendi rapor kaydıyla eşleşti. Üç kanıtın seviyesi `direct_failure_10051_report_unsigned`; `signature_verified=false` korunuyor. Para çekilmedi. Son durum: intent ve ek maliyet dosyası `authorization_failed`, ana hizmet iptal edilmedi, ana tahsilat değişmedi.
 - Aynı isteğin tekrarı: her deneme kendi yetki kaydını aldı; tekrarlanan istek yeni deneme açmadı (yerel testte ayrıca kanıtlı; Sandbox'ta ayrı çift tıklama denenmedi). Başarılı tahsilat sonrası yeni çekim engeli yerel DB testinde kanıtlı, bu siparişte Sandbox'ta denenmedi. Ek maliyet kabulü sonrası iptal engeline bu değişiklik dokunmadı; bu turda ayrıca test edilmedi.
 
-**Yeni bulgu (düzeltilmedi):** 3. retten sonra müşteri ekranı hâlâ "Aynı veya farklı bir kartla yeniden deneyebilirsiniz (toplam 3 deneme hakkı)" gösterdi; hak bittiği hâlde müşteriyi yeniden denemeye yönlendiriyor. Sunucu 4. denemeyi doğru reddettiği için finansal risk yok; yalnız mesaj yanıltıcı.
+**Yeni bulgu (sonradan düzeltildi, aşağıya bakın):** 3. retten sonra müşteri ekranı hâlâ "Aynı veya farklı bir kartla yeniden deneyebilirsiniz (toplam 3 deneme hakkı)" gösterdi; hak bittiği hâlde müşteriyi yeniden denemeye yönlendiriyor. Sunucu 4. denemeyi doğru reddettiği için finansal risk yok; yalnız mesaj yanıltıcı.
 
 **Durum: GELİŞTİRİLDİ VE DOĞRULANDI (YEREL + TEST + SANDBOX; rapor kanıtı imzasız).** Ek maliyeti ödenmeyen dosyanın sonraki yönetici süreci bu testin kapsamı dışında kaldı.
+
+### 16.1 Üçüncü retten sonra müşteri ekranı düzeltmesi (19.12.2026 10:55–11:15 TSİ)
+
+**Hata:** 3. kesin retten sonra müşteri sipariş sayfası `Ek ödemeniz … yeniden deneyebilirsiniz (toplam 3 deneme hakkı)` diyordu; sayfa yenilenince kart formu yeniden açılıyordu. Sunucu 4. isteği 409 ile reddettiği için para riski yoktu, ama müşteri boşuna yeniden denemeye yönlendiriliyordu. Sayfada aynı ek ödeme için **iki** form vardı: `Ek maliyet ödemesi` kartı ve `Hizmet işlemleri → Ek hizmet ödeme güvencesi` paneli.
+
+**Düzeltme:** sayfa, veritabanının 3. kesin retle kendisi yazdığı `additional_cost.direct_payment_attempts_exhausted` olayını okur (`t154_g1_additional_attempts_exhausted` tetikleyicisi; imzalı ret veya `report_declined` sayar) ve iki forma da `attemptsExhausted` iletir. Bu durumda kart alanları ve gönder düğmesi gizlenir, sunucunun 409 metni gösterilir; canlı denemede `router.refresh()` sonrası form kendiliğinden kapanır. Yetki genişletilmedi.
+
+- `1d13d7bb` ilk sürüm `finance_iyzico_operations` tablosunu okuyordu; bu tabloya service_role okuma yetkisi olmadığı için Preview'da sayfa **HTTP 500** verdi (runtime log: `Ek ödeme denemeleri doğrulanamadı.`). Yetki verilmedi.
+- `b44be6cf` sayfayı veritabanı olayını okuyacak şekilde düzeltti; 500 giderildi.
+- `f1af1ced` aynı işareti ikinci forma (`t100-service-actions` → `t103-funding-actions`) iletti.
+
+**Yerel:** `tests/t154-g13-decline-report.test.mjs` 31/31 (yeni R-15); ilgili UI/finans regresyonları 52/52 ve 51/51; customer, technician, admin ve kök `tsc` temiz.
+
+**Preview ve gerçek ekran:** customer, technician, admin Preview'ları `f1af1ced` için READY. `dd857784` müşteri sayfasında iki form da kart alanı ve düğme olmadan `Ek ödeme için üç deneme hakkı kullanıldı. Ana hizmetiniz iptal edilmedi; ek ödeme beklemede ve ustanız bilgilendirildi.` gösteriyor (UI). Hakkı bitmemiş bir ek ödemede formun açık kaldığı yerel testle kanıtlı; canlı ekranda ayrıca denenmedi (açık bekleyen ek ödemeli sipariş yok). Bu düzeltme yeni para hareketi veya sağlayıcı çağrısı oluşturmadı.
+
+**Durum: GELİŞTİRİLDİ VE DOĞRULANDI (YEREL + UI).**
