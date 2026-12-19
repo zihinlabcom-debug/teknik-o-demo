@@ -174,6 +174,6 @@ Kullanıcı §15'teki kanıt modelini dar kapsamla onayladı. §5 ve §15'teki "
 
 **Yerel:** `tests/t154-g13-decline-report.test.mjs` 31/31 (yeni R-15); ilgili UI/finans regresyonları 52/52 ve 51/51; customer, technician, admin ve kök `tsc` temiz.
 
-**Preview ve gerçek ekran:** customer, technician, admin Preview'ları `f1af1ced` için READY. `dd857784` müşteri sayfasında iki form da kart alanı ve düğme olmadan `Ek ödeme için üç deneme hakkı kullanıldı. Ana hizmetiniz iptal edilmedi; ek ödeme beklemede ve ustanız bilgilendirildi.` gösteriyor (UI). Hakkı bitmemiş bir ek ödemede formun açık kaldığı yerel testle kanıtlı; canlı ekranda ayrıca denenmedi (açık bekleyen ek ödemeli sipariş yok). Bu düzeltme yeni para hareketi veya sağlayıcı çağrısı oluşturmadı.
+**Preview ve gerçek ekran:** customer, technician, admin Preview'ları `f1af1ced` için READY. `dd857784` müşteri sayfasında iki form da kart alanı ve düğme olmadan `Ek ödeme için üç deneme hakkı kullanıldı. Ana hizmetiniz iptal edilmedi; ek ödeme beklemede ve ustanız bilgilendirildi.` gösteriyor (UI). Hakkı bitmemiş ek ödemede formun açık kalması yalnız kaynak koduna bakan R-15 testiyle (bayrak yalnız olay varken kapatır) destekleniyor; canlı ekranda ayrıca denenmedi (açık bekleyen ek ödemeli sipariş yok). Bu düzeltme yeni para hareketi veya sağlayıcı çağrısı oluşturmadı.
 
 **Durum: GELİŞTİRİLDİ VE DOĞRULANDI (YEREL + UI).**
