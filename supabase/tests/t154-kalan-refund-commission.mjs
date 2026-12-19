@@ -1,5 +1,6 @@
 // T154 kalan işler §5: reported refund commissions are stored exactly, once, matched to our own settled refunds,
 // never above the original deduction, never as a fixed-fee refund. Every scenario rolls back.
+// iyzico echoes our conversation id as refundConversationId; the report field operationId carries it (20261223250000).
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -26,10 +27,10 @@ do $$ begin
  update public.finance_runtime_config set gate_mode='test_only',provider='iyzico',environment='sandbox',iyzico_sandbox_enabled=true where id=1;
 end $$;
 create function pg_temp.rep(a_rate text default '17.4499999977664',b_rate text default '74.8605000022336',b_fixed text default null,
- b_op text default 'hp-refund-bbbbbbbb',b_minor text default '214500',initial text default '92.3105') returns jsonb language sql as $f$
+ b_op text default 'conv-refund-b1',b_minor text default '214500',initial text default '92.3105') returns jsonb language sql as $f$
  select jsonb_build_object('paymentId','39440455','paymentTransactionId','41408712','initialRate',initial,'initialFixed','0.25',
   'refunds',jsonb_build_array(
-   jsonb_build_object('operationId','hp-refund-aaaaaaaa','refundTxId','3808833','amountMinor','50000','rate',a_rate,'fixed',null,'status','1','currency','TRY'),
+   jsonb_build_object('operationId','conv-refund-a1','refundTxId','3808833','amountMinor','50000','rate',a_rate,'fixed',null,'status','1','currency','TRY'),
    jsonb_build_object('operationId',b_op,'refundTxId','3808840','amountMinor',b_minor,'rate',b_rate,'fixed',b_fixed,'status','1','currency','TRY')))$f$;
 create function pg_temp.snap() returns text language sql as $f$ select md5(concat_ws('|',(select count(*) from finance_transactions),
  (select count(*) from finance_ledger_entries),(select count(*) from t154_marketplace_adjustments),(select count(*) from finance_reconciliation_issues),
@@ -50,6 +51,7 @@ sc('exact sub-kuruş values stored once; ledger untouched; summary; replay adds 
  perform pg_temp.assert_true((r->>'recorded')::int=2 and (r->>'existing')::int=0,'recorded');
  perform pg_temp.assert_true((select rate_raw='17.4499999977664' and rate=17.4499999977664 and not fixed_fee_refunded and settlement_state='reported'
    and evidence_level='provider_report_unsigned' from t100_private.g13_refund_commission where refund_operation_id='hp-refund-aaaaaaaa'),'exact');
+ perform pg_temp.assert_true(not exists(select from t100_private.g13_refund_commission where refund_operation_id like 'conv-%'),'stored under our operation id');
  r:=public.t154_refund_commission_summary('${I}');
  perform pg_temp.assert_true(r->>'reportedReturnedRate'='92.3105000000000' and (r->>'netRateCost')::numeric=0 and (r->>'netCost')::numeric=0.25
    and r->>'fixedFeeRefunded'='false','summary');
@@ -65,6 +67,8 @@ sc('refusals: over the deduction, fixed-fee refund, unmatched refund, wrong amou
  perform pg_temp.expect_error(format('select public.t154_record_refund_commissions(%L,%L)','${I}',pg_temp.rep('17.45','74.8605000022336')),'T154 refunded commission exceeds the deduction');
  perform pg_temp.expect_error(format('select public.t154_record_refund_commissions(%L,%L)','${I}',pg_temp.rep(b_fixed:='0.25')),'T154 fixed fee refund reported');
  perform pg_temp.expect_error(format('select public.t154_record_refund_commissions(%L,%L)','${I}',pg_temp.rep(b_op:='hp-refund-xxxxxxxx')),'T154 refund commission unmatched');
+ -- Our operation id is not what iyzico echoes; only the conversation id matches.
+ perform pg_temp.expect_error(format('select public.t154_record_refund_commissions(%L,%L)','${I}',pg_temp.rep(b_op:='hp-refund-bbbbbbbb')),'T154 refund commission unmatched');
  perform pg_temp.expect_error(format('select public.t154_record_refund_commissions(%L,%L)','${I}',pg_temp.rep(b_minor:='214400')),'T154 refund commission unmatched');
  perform pg_temp.expect_error(format('select public.t154_record_refund_commissions(%L,%L)','${I}',pg_temp.rep('-1')),'T154 refund commission row');
  perform pg_temp.expect_error(format('select public.t154_record_refund_commissions(%L,%L)','${I}',pg_temp.rep('1e2')),'T154 refund commission row');
