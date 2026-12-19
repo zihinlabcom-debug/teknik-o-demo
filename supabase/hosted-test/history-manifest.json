@@ -494,6 +494,14 @@
    "md5_statements": "8898df9e98b7c0e5444472843d39eea7",
    "file": "history/20261223191000_t154_daily_external_reconciliation.json",
    "repo_migration": "supabase/migrations/20261223191000_t154_daily_external_reconciliation.sql"
+  },
+  {
+   "version": "20261223200000",
+   "name": "t154_direct_charge_report_decline",
+   "statements": 1,
+   "md5_statements": "1c44ae16b233ebf41b9ea2762f6be32a",
+   "file": "history/20261223200000_t154_direct_charge_report_decline.json",
+   "repo_migration": "supabase/migrations/20261223200000_t154_direct_charge_report_decline.sql"
   }
  ]
 }
