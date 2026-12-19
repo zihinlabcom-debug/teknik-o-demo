@@ -120,6 +120,14 @@ export class IyzicoStage12Repository {
     });
   }
 
+  async closeReportedDecline(intentId:string,operationId:string,evidence:unknown):Promise<string>{
+    const state=await rpc(this.db,'t154_close_reported_decline',{
+      p_intent_id:intentId,p_operation_id:operationId,p_evidence:evidence,
+    });
+    if(state!=='report_declined')throw new Error('t154_report_decline_not_closed');
+    return state;
+  }
+
   async assertEnabled(env:Record<string,string|undefined>):Promise<void>{
     assertIyzicoStage12Enabled(env,await this.runtime());
   }

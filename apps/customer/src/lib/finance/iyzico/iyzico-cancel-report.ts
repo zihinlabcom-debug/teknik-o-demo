@@ -77,3 +77,6 @@ export async function readCancelReport(scope:CancelReportScope,config:IyzicoSand
  return {paymentId:scope.paymentId,requestId:scope.requestId,conversationId:scope.conversationId,
   refundId,amountMinor,currency:'TRY',transactionDate,pages,evidenceLevel:'provider_report_dual_unsigned'};
 }
+
+/** Same pinned, GET-only reporting reader, for the direct-charge decline evidence (T154 G13 §5). */
+export {get as getSandboxReport};

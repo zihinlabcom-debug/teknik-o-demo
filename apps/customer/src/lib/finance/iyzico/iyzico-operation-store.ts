@@ -2,7 +2,9 @@ import {randomUUID} from 'node:crypto';
 import type {FinanceProviderResult} from '../provider-contract';
 import type {IyzicoOperationDescriptor} from './iyzico-operation-fingerprint';
 
-export type IyzicoOperationState='in_flight'|'succeeded'|'declined'|'unknown';
+// 'report_declined' (T154 G13 §5): an additional direct charge whose unsigned 10051 failure is matched by the reporting
+// detail (paymentStatus=0). Never signed; never a money movement. Set only by the database close function.
+export type IyzicoOperationState='in_flight'|'succeeded'|'declined'|'unknown'|'report_declined';
 export type IyzicoTerminalResult=FinanceProviderResult&Readonly<{outcome:'succeeded'|'declined'}>;
 
 export type IyzicoOperationRecord=IyzicoOperationDescriptor&Readonly<{

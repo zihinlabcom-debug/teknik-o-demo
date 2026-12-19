@@ -29,7 +29,8 @@ function record(value:unknown):IyzicoOperationRecord{
       !['authorize','direct_charge','capture','cancel','refund','retrieve'].includes(String(raw.operation))||
       typeof raw.operationId!=='string'||typeof raw.businessOperationKey!=='string'||
       typeof raw.conversationId!=='string'||typeof raw.fingerprint!=='string'||
-      !['in_flight','succeeded','declined','unknown'].includes(String(raw.state))||
+      !['in_flight','succeeded','declined','unknown','report_declined'].includes(String(raw.state))||
+      (raw.state==='report_declined'&&raw.operation!=='direct_charge')||
       typeof raw.revision!=='number'||typeof raw.createdAt!=='string'||
       typeof raw.updatedAt!=='string'||typeof raw.leaseExpiresAt!=='string'||
       typeof money.amount!=='string'||money.currency!=='TRY')

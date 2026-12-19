@@ -5,6 +5,7 @@ import {loadIyzicoSandboxConfig} from './iyzico-config';
 import {IyzicoStage12Repository} from './iyzico-stage12-repository';
 import {IyzicoStage12Server} from './iyzico-stage12-server';
 import {IyzicoHttpTransport} from './iyzico-transport';
+import {readDirectChargeDeclineReport} from './iyzico-decline-report';
 import {FinanceInputError} from '../sandbox-contract';
 import {parseIyzicoMarketplaceConfig} from './iyzico-config-contract';
 import {MarketplaceBasketError,resolveStage12BasketItem} from './iyzico-marketplace-basket';
@@ -17,6 +18,7 @@ export function createIyzicoStage12Server(){
   const client=new IyzicoClient(new IyzicoHttpTransport(config));
   return new IyzicoStage12Server(
     new IyzicoSandboxAdapter(config,client),new IyzicoStage12Repository(),process.env,
+    scope=>readDirectChargeDeclineReport(scope,config),
   );
 }
 

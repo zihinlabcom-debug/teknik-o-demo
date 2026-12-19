@@ -313,6 +313,7 @@ function loadFactory(env,repositoryPorts){
     './iyzico-config':{loadIyzicoSandboxConfig:()=>{throw Error('not used');}},
     './iyzico-stage12-repository':{IyzicoStage12Repository:Repo},'./iyzico-stage12-server':{IyzicoStage12Server:class{}},
     './iyzico-transport':{IyzicoHttpTransport:class{}},'../sandbox-contract':{FinanceInputError:FakeFinanceInputError},
+    './iyzico-decline-report':{readDirectChargeDeclineReport:()=>{throw Error('not used');}},
     './iyzico-config-contract':configContract,'./iyzico-marketplace-basket':basketModule,
     '../marketplace/submerchant-contract':submerchantContract,
   },env);

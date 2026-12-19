@@ -7,6 +7,7 @@ import {
 } from './iyzico-stage12-contract';
 import {canonicalTryAmount,tryAmountToMinorUnits,type TryAmount} from './iyzico-money';
 import type {IyzicoOperationRecord,IyzicoOperationStore} from './iyzico-operation-store';
+import type {DeclineReportEvidence,DeclineReportReader} from './iyzico-decline-report';
 import type {
   IyzicoAddress,IyzicoAuthorizeInput,IyzicoBuyer,IyzicoCancelInput,IyzicoCaptureInput,IyzicoDirectChargeInput,
   IyzicoPaymentCard,IyzicoRefundInput,IyzicoRetrieveInput,
@@ -65,6 +66,8 @@ export interface IyzicoStage12RepositoryPort {
   issue(scope:IyzicoStage12Scope,code:string):Promise<void>;
   authorizeAdditionalPayment?(intentId:string,customerId:string,operationId:string):Promise<void>;
   recordDirectChargeOutcome?(intentId:string,operationId:string,outcome:string):Promise<void>;
+  /** T154 G13 §5: atomically records the report-verified 10051 decline and its failed attempt (service role). */
+  closeReportedDecline?(intentId:string,operationId:string,evidence:DeclineReportEvidence):Promise<string>;
 }
 
 /** Defensive scan bound for attempt lookup only; it is not a customer retry limit. */
@@ -95,7 +98,33 @@ export class IyzicoStage12Server {
     private readonly adapter:Adapter,
     private readonly repository:IyzicoStage12RepositoryPort,
     private readonly env:Record<string,string|undefined>=process.env,
+    private readonly declineReport?:DeclineReportReader,
   ){}
+
+  /** T154 G13 §5: the attempt as the customer sees it after a report-verified decline (unsigned, nothing charged). */
+  private reportDeclinedOutcome(record:IyzicoOperationRecord):IyzicoStage12Outcome{
+    return Object.freeze({result:Object.freeze({provider:'iyzico' as const,operation:'direct_charge' as const,
+      operationId:record.operationId,conversationId:record.conversationId,outcome:'declined' as const,
+      money:record.money,signatureVerified:false,retryable:false,errorCode:'10051'}),
+      coreApplied:true,distributionStarted:false,reconciliationRequired:false});
+  }
+
+  /**
+   * T154 G13 §5 (founder-approved, narrow): only an attempt that received iyzico's own status=failure/10051 answer
+   * (stored as unknown with that code) may be closed, and only when the reporting detail shows paymentStatus=0 for
+   * the same conversation, amount and currency with no contradiction. Any doubt returns undefined: the lock stays.
+   */
+  private async closeDeclineFromReport(scope:IyzicoStage12Scope,record:IyzicoOperationRecord){
+    if(!this.declineReport||!this.repository.closeReportedDecline||record.operation!=='direct_charge'||
+      record.state!=='unknown'||record.result?.errorCode!=='10051'||record.result.signatureVerified!==false||
+      record.result.paymentId||record.money.currency!=='TRY')return undefined;
+    try{
+      const evidence=await this.declineReport({conversationId:record.conversationId,currency:'TRY',
+        amountMinor:Number(tryAmountToMinorUnits(canonicalTryAmount(record.money.amount)))});
+      const state=await this.repository.closeReportedDecline(scope.intentId,record.operationId,evidence);
+      return state==='report_declined'?this.reportDeclinedOutcome(record):undefined;
+    }catch{return undefined;}
+  }
 
   private async context(intentId:string,customerId:string):Promise<IyzicoStage12Scope>{
     await this.repository.assertEnabled(this.env);
@@ -214,7 +243,9 @@ export class IyzicoStage12Server {
     let attempt=1;
     const latest=await this.latestDirectChargeAttempt(scope);
     if(latest){
-      const signedDecline=latest.record.state==='declined'&&latest.record.result?.signatureVerified===true;
+      // G13 §5: a report-verified 10051 decline settles the attempt like a signed one (both are applied in the DB).
+      const signedDecline=latest.record.state==='declined'&&latest.record.result?.signatureVerified===true||
+        latest.record.state==='report_declined';
       if(!signedDecline)return this.reconcileDirectCharge(intentId,customerId);
       // Idempotent settlement of the decline (apply + outcome record, no provider call) before opening another.
       await this.reconcileDirectCharge(intentId,customerId);
@@ -227,7 +258,13 @@ export class IyzicoStage12Server {
     const manager=new IyzicoOperationManager(this.adapter,this.repository.store(scope));
     const managed=await manager.directCharge({...keys,amount:scope.amount,currency:scope.currency,
       basketId:scope.basketId,...payload});
-    return this.settle(scope,'direct_charge',managed);
+    const settled=await this.settle(scope,'direct_charge',managed);
+    // G13 §5: iyzico's own unsigned 10051 failure gets one immediate read-only verification (signed retrieve, then
+    // the reporting detail). Anything short of the full evidence leaves the attempt unknown and locked.
+    if(settled.result.outcome==='unknown'&&managed.source==='provider'&&managed.result.errorCode==='10051'){
+      try{return await this.reconcileDirectCharge(intentId,customerId);}catch{/* stays unknown */}
+    }
+    return settled;
   }
 
   async capture(
@@ -384,7 +421,12 @@ export class IyzicoStage12Server {
     // The store is scoped to this intent/customer; the id is derived from that scope.
     if(!record||record.operation!=='direct_charge'||record.operationId!==operationId)
       throw new Error('t143_direct_charge_not_found');
-    if(record.state==='unknown')return this.reconcile(intentId,customerId,operationId);
+    if(record.state==='unknown'){
+      const reconciled=await this.reconcile(intentId,customerId,operationId);
+      if(reconciled.result.outcome!=='unknown')return reconciled;
+      return await this.closeDeclineFromReport(scope,record)??reconciled;
+    }
+    if(record.state==='report_declined')return this.reportDeclinedOutcome(record);
     if((record.state==='succeeded'||record.state==='declined')&&record.result?.signatureVerified===true&&
         record.result.operationId===operationId&&record.result.outcome===record.state)
       return this.settle(scope,'direct_charge',Object.freeze({result:record.result,replayed:true,
