@@ -526,6 +526,14 @@
    "md5_statements": "e244c4dc04ba03ca6deccaa1a5418390",
    "file": "history/20261223230000_t154_customer_cancel_needs_daily_finding.json",
    "repo_migration": "supabase/migrations/20261223230000_t154_customer_cancel_needs_daily_finding.sql"
+  },
+  {
+   "version": "20261223240000",
+   "name": "t154_refund_commission_reported",
+   "statements": 1,
+   "md5_statements": "c040c18cbd777456bbeb9de42cf99c73",
+   "file": "history/20261223240000_t154_refund_commission_reported.json",
+   "repo_migration": "supabase/migrations/20261223240000_t154_refund_commission_reported.sql"
   }
  ]
 }
