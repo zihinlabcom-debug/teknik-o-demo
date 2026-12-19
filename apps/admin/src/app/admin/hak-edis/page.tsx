@@ -23,7 +23,8 @@ function AssignmentCard({a}:{a:PayoutAssignmentRow}){
       'İade sonrası usta '+tl(a.refund.tech)+' · HizmetPey '+tl(a.refund.platform)}</p>}
     <p className="mt-1 text-slate-600">Hizmet tamamlandı: {at(a.serviceCompletedAt)} · En erken onay: {at(a.approveNotBefore)} · Sonraki deneme: {at(a.nextAttemptAt)} · Deneme: {a.attemptCount}</p>
     {a.approvedAt&&<p className="mt-1 text-emerald-700">iyzico onay zamanı: {at(a.approvedAt)} (banka transferi iyzico&apos;nun hesap kesimidir)</p>}
-    {(a.blockCode||a.lastErrorCode)&&<p className="mt-1 font-semibold text-red-700">Kod: {a.blockCode??a.lastErrorCode}</p>}
+    {a.openComplaint&&a.state!=='approved'&&<p className="mt-1 font-semibold text-red-700">Güncel engel: açık şikâyet incelemede. Şikâyet sonuçlanmadan hak ediş onaylanmaz; bu engel otomatik kaldırılmaz.</p>}
+    {(a.blockCode||a.lastErrorCode)&&<p className="mt-1 font-semibold text-red-700">{a.openComplaint?'Kayıtlı ilk engel':'Kod'}: {ISSUE_LABELS[a.blockCode??'']??a.blockCode??a.lastErrorCode}{a.blockCode&&ISSUE_LABELS[a.blockCode]?` (${a.blockCode})`:''}</p>}
     {a.unresolvedMutations>0&&<p className="mt-1 font-semibold text-amber-800">Sonucu belirsiz {a.unresolvedMutations} iyzico işlemi var; imzalı sorgu sonucu beklenmeden müdahale edilemez.</p>}
     {!a.refund&&live&&!a.leased&&<PayoutAdminAction action="retry_now" targetId={a.id}/>}
     {!a.refund&&['blocked','failed'].includes(a.state)&&a.unresolvedMutations===0&&a.itemProviderStatus!==2&&<PayoutAdminAction action="release_for_replan" targetId={a.id}/>}

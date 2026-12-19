@@ -15,7 +15,8 @@ export type PayoutHealth={overdue:number;highAttempts:number;staleInFlight:numbe
 export type PayoutAssignmentRow={refund?:{net:number;tech:number|null;platform:number|null;transferred:boolean};id:string;state:string;purpose:string;serviceRequestId:string;revision:number;technicianId:string;
   technicianName:string|null;paidMinor:number;technicianMinor:number;platformMinor:number;feeMinor:number|null;ledgerPosted:boolean;
   serviceCompletedAt:string;approveNotBefore:string;approvedAt:string|null;nextAttemptAt:string;attemptCount:number;
-  lastErrorCode:string|null;blockCode:string|null;leased:boolean;itemProviderStatus:number|null;unresolvedMutations:number;attention:boolean};
+  lastErrorCode:string|null;blockCode:string|null;leased:boolean;itemProviderStatus:number|null;unresolvedMutations:number;attention:boolean;
+  openComplaint?:boolean};
 export type PayoutOperationRow={operationId:string;operation:string;state:string;assignmentId:string|null;intentId:string;attempt:number;
   signed:boolean;errorCode:string|null;observedStatus:number|null;observedKeyPrefix:string|null;targetKeyPrefix:string|null;
   observedPayoutMinor:number|null;observedMerchantPayoutMinor:number|null;createdAt:string};
@@ -31,11 +32,22 @@ export async function adminPayoutOverview():Promise<PayoutOverview>{
   const db=adminSupabase();
   const summary=await t100Rpc(db,'t154_admin_payout_overview',{p_admin_id:a.id,p_limit:100}) as PayoutOverview;
   if(!summary.assignments.length)return summary;
+  // An open complaint holds every payout of its request (payout gate complaint_review_hold): shown as the real reason.
+  const complaints=await db.from('service_complaints').select('service_request_id')
+    .in('service_request_id',Array.from(new Set(summary.assignments.map(x=>x.serviceRequestId)))).not('status','in','(resolved,rejected,closed)');
+  if(complaints.error)throw Error('complaint_lookup_failed');
+  const held=new Set(complaints.data.map(c=>c.service_request_id));
+  for(const row of summary.assignments)if(held.has(row.serviceRequestId))row.openComplaint=true;
   const decisions=await db.from('t154_refund_decisions').select('id,assignment_id')
     .in('assignment_id',summary.assignments.map(x=>x.id)).gt('amount_minor',0).order('created_at',{ascending:false});
   if(decisions.error)throw Error('refund_lookup_failed');
+  // A second partial decision closed as never sent (t154_close_unsent_second_partial) moved no money: skip it.
+  const closed=decisions.data.length?await db.from('operational_events').select('entity_id')
+    .eq('event_type','finance.second_partial_closed_unsent').in('entity_id',decisions.data.map(d=>d.id)):{data:[],error:null};
+  if(closed.error)throw Error('refund_lookup_failed');
+  const skip=new Set((closed.data??[]).map(e=>e.entity_id));
   const latest=new Map<string,string>();
-  for(const d of decisions.data)if(!latest.has(d.assignment_id))latest.set(d.assignment_id,d.id);
+  for(const d of decisions.data)if(!skip.has(d.id)&&!latest.has(d.assignment_id))latest.set(d.assignment_id,d.id);
   if(!latest.size)return summary;
   const statuses=await db.from('t154_refund_status').select('id,state,customer_net_minor,technician_minor,platform_minor,transfer_state')
     .in('id',Array.from(latest.values()));
