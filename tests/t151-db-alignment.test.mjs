@@ -15,9 +15,9 @@ const migrations=fs.readdirSync(path.join(repo,'supabase/migrations')).filter(f=
 const mig=f=>path.join(repo,'supabase/migrations',f);
 const refusal=(fn,code)=>assert.throws(fn,e=>e instanceof GuardRefusal&&e.code===code,`expected ${code}`);
 
-test('hosted TEST history: 61 byte-exact records whose md5 matches the manifest', ()=>{
+test('hosted TEST history: 63 byte-exact records whose md5 matches the manifest', ()=>{
   assert.equal(manifest.project_ref,TEST_REF);
-  assert.equal(manifest.history.length,61);
+  assert.equal(manifest.history.length,63);
   assert.equal(manifest.history[13].version,'20261211150000');
   assert.equal(manifest.history[14].version,'20261211160000');
   assert.equal(manifest.history[15].version,'20261212100000');
@@ -49,6 +49,8 @@ test('hosted TEST history: 61 byte-exact records whose md5 matches the manifest'
   assert.equal(manifest.history[58].version,'20261223190000');
   assert.equal(manifest.history[59].version,'20261223191000');
   assert.equal(manifest.history[60].version,'20261223200000');
+  assert.equal(manifest.history[61].version,'20261223210000');
+  assert.equal(manifest.history[62].version,'20261223220000');
   for(const e of manifest.history){
     const st=JSON.parse(fs.readFileSync(path.join(repo,'supabase/hosted-test',e.file),'utf8'));
     assert.equal(md5(st.join('\n;\n')),e.md5_statements,e.file);
@@ -92,8 +94,8 @@ const APPLIED_AFTER_T151=['20261211160000_t152_revoke_app_role_table_maintenance
   '20261219170000_t154_r2_c06_cancel_lock_after_acceptance.sql',
   '20261219180000_t154_r2_c01_lower_final_price.sql',
   '20261219190000_t154_r2_marketplace_adjustments.sql','20261220110000_t154_f11_capture_reservation.sql','20261220120000_t154_reviewed_refund_fence.sql','20261220130000_t154_net_entitlement.sql','20261220140000_t154_extra_target.sql','20261220150000_t154_watch_inbox.sql','20261220160000_t154_event_day_fees.sql','20261220170000_t154_dispatch_fence.sql','20261220180000_t154_tick_prepare.sql',
-  '20261221100000_t154_g10_f01_provider_precision.sql','20261221110000_t154_g10_f04_auto_scope.sql','20261221120000_t154_g10_f02_f03_f05_refund_recovery.sql','20261221130000_t154_g10_f03_legacy_label.sql','20261221140000_t154_g10_f05_watch_full_close.sql','20261221150000_t154_g10_single_partial_refund.sql','20261221160000_t154_g10_recovery_policy_label.sql','20261221170000_t154_g10_recovery_view_grants.sql','20261222100000_t154_g11_f06_watch_dedupe.sql','20261222110000_t154_g11_payout_gate_privilege.sql','20261223100000_t154_g12_refund_report_evidence.sql','20261223110000_t154_g12_pilot_scope.sql','20261223120000_t154_g12_extra_charge_split.sql','20261223130000_t154_unavailable_auto_cancel.sql','20261223140000_t154_unavailable_terminal_bridge.sql','20261223150000_t154_cancel_report_recovery.sql','20261223160000_t154_cancel_scope_and_provider_day.sql','20261223170000_t154_dual_report_refund_recovery.sql','20261223180000_t154_refund_report_lease_guard.sql','20261223190000_t154_cancel_report_pages_insert.sql','20261223191000_t154_daily_external_reconciliation.sql','20261223200000_t154_direct_charge_report_decline.sql'];
-test('migration accounting: all 151 repo files are either applied on TEST or legacy (94), none unaccounted', ()=>{
+  '20261221100000_t154_g10_f01_provider_precision.sql','20261221110000_t154_g10_f04_auto_scope.sql','20261221120000_t154_g10_f02_f03_f05_refund_recovery.sql','20261221130000_t154_g10_f03_legacy_label.sql','20261221140000_t154_g10_f05_watch_full_close.sql','20261221150000_t154_g10_single_partial_refund.sql','20261221160000_t154_g10_recovery_policy_label.sql','20261221170000_t154_g10_recovery_view_grants.sql','20261222100000_t154_g11_f06_watch_dedupe.sql','20261222110000_t154_g11_payout_gate_privilege.sql','20261223100000_t154_g12_refund_report_evidence.sql','20261223110000_t154_g12_pilot_scope.sql','20261223120000_t154_g12_extra_charge_split.sql','20261223130000_t154_unavailable_auto_cancel.sql','20261223140000_t154_unavailable_terminal_bridge.sql','20261223150000_t154_cancel_report_recovery.sql','20261223160000_t154_cancel_scope_and_provider_day.sql','20261223170000_t154_dual_report_refund_recovery.sql','20261223180000_t154_refund_report_lease_guard.sql','20261223190000_t154_cancel_report_pages_insert.sql','20261223191000_t154_daily_external_reconciliation.sql','20261223200000_t154_direct_charge_report_decline.sql','20261223210000_t154_close_unsent_second_partial.sql','20261223220000_t154_customer_cancel_report_recovery.sql'];
+test('migration accounting: all 153 repo files are either applied on TEST or legacy (94), none unaccounted', ()=>{
   assert.equal(migrations.length,104+APPLIED_AFTER_T151.length+PENDING_AFTER_HEAD.length);
   for(const f of PENDING_AFTER_HEAD){
     assert.ok(migrations.includes(f),f);
@@ -113,7 +115,7 @@ test('migration accounting: all 151 repo files are either applied on TEST or leg
 test('guard: matching TEST history yields a dry-run plan with nothing to apply', ()=>{
   const r=evaluate({manifest,projectRef:TEST_REF,linkedRef:TEST_REF,snapshot:liveSnapshot()});
   assert.equal(r.status,'allowed'); assert.equal(r.mode,'dry-run'); assert.deepEqual(r.pending,[]);
-  assert.equal(r.history_head,'20261223200000');
+  assert.equal(r.history_head,'20261223220000');
   assert.equal(evaluate({manifest,projectRef:TEST_REF,snapshot:liveSnapshot(),ci:true}).mode,'ci-read-only');
 });
 
