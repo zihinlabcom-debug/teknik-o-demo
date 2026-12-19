@@ -40,14 +40,6 @@ export async function runReviewedTick(db:SupabaseClient,env=process.env){
   if(r.error)throw Error('review_step_failed');
   return r.data;
  };
- // TEMPORARY T154 TEST probe (kalan işler §8). Pinned to one new synthetic Sandbox payment, a 300 TRY partial
- // refund, a fixed expiry and this Preview branch; never request-controlled. Removed after the recovery is verified.
- const faultProbe=(i:Instruction|undefined)=>env.VERCEL_ENV==='preview'&&
-  env.VERCEL_GIT_COMMIT_REF==='codex/t112-native-mobile'&&
-  config.baseUrl==='https://sandbox-api.iyzipay.com'&&
-  Date.now()<Date.parse('2026-12-19T16:00:00Z')&&
-  i?.intentId==='196c6c4f-73f4-416f-96fa-5b489cc0dac6'&&
-  i.full===false&&i.priorMinor===0&&i.amountMinor===30000&&i.capturedMinor===132250&&i.approved===false;
  const port:ReviewedPorts['db']={async query(statement,args){
   if(statement.startsWith('select exists('))return {rows:[{enabled:await step('runtime')}]};
   if(statement.includes('t154_refund_instruction(')){
@@ -57,9 +49,6 @@ export async function runReviewedTick(db:SupabaseClient,env=process.env){
   if(statement.includes('t154_claim_reviewed('))return {rows:[{claim:await step('claim')}]};
   if(statement.includes('t154_apply_reviewed(')){
    const proof=JSON.parse(String(args[3]));
-   // Lose the local receipt only after iyzico's signed success for this exact refund. No retry, no receipt is made up.
-   if(faultProbe(instruction)&&proof.signatureVerified===true&&proof.outcome==='succeeded'&&proof.operationId===instruction?.operationId)
-    throw Error('TEST_signed_reply_interrupted_before_apply');
    const input={token:args[1],proof:{provider:proof.provider,operation:proof.operation,operationId:proof.operationId,
     conversationId:proof.conversationId,signatureVerified:proof.signatureVerified,outcome:proof.outcome,
     paymentId:proof.paymentId,paymentTransactionId:proof.paymentTransactionId,money:proof.money}};
