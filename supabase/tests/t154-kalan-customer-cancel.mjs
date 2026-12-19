@@ -9,7 +9,7 @@ assert.match(execFileSync('docker',['inspect','-f','{{.HostConfig.NetworkMode}} 
 const sql=input=>execFileSync('docker',['exec','-i',c,'psql','-X','-qAt','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-v','t154_disposable=network-none-replica'],{input,stdio:['pipe','pipe','inherit']}).toString();
 const base=readFileSync('supabase/tests/t154_a5_marketplace_payout_integration.sql','utf8').split('-- §2.5 gates')[0];
 const R='15450000-0000-4000-8000-000000000110',I='15450000-0000-4000-8000-000000000210',F='15450000-0000-4000-8000-000000000410';
-const fixture=(source='customer_cancel',amount='0',issueTx='5829124')=>`
+const fixture=(source='customer_cancel',amount='0',issueTx='5829124',finding=true)=>`
 do $$ begin
  set local session_replication_role=replica;
  insert into public.service_requests(id,customer_id) values('${R}','15450000-0000-4000-8000-000000000001');
@@ -25,8 +25,8 @@ do $$ begin
   repeat('d',64),'unknown',1322.50,'TRY',null,'pay-c1',null,false,false,clock_timestamp(),'unsigned_cancel_response',clock_timestamp()-interval '30 minutes');
  insert into public.t100_finalizations(id,service_request_id,source,action,amount,intent_id,state,provider_operation_id)
  values('${F}','${R}','${source}','cancel',${amount},'${I}','unknown','hp-cancel-c1');
- insert into public.finance_reconciliation_issues(service_request_id,intent_id,code,detail) values('${R}','${I}','g13_provider_without_matching_local',
-  jsonb_build_object('day',current_date,'type','CANCEL','transactionId','${issueTx}','paymentId','pay-c1','amountMinor',132250,'currency','TRY'));
+ ${finding?'':'/*'} insert into public.finance_reconciliation_issues(service_request_id,intent_id,code,detail) values('${R}','${I}','g13_provider_without_matching_local',
+  jsonb_build_object('day',current_date,'type','CANCEL','transactionId','${issueTx}','paymentId','pay-c1','amountMinor',132250,'currency','TRY')); ${finding?'':'*/'}
  set local session_replication_role=origin;
  update public.finance_runtime_config set gate_mode='test_only',provider='iyzico',environment='sandbox',iyzico_sandbox_enabled=true where id=1;
 end $$;
@@ -88,4 +88,10 @@ sc('a job in progress refuses the close',`
  s0:=pg_temp.snap();
  perform pg_temp.expect_error(format('select public.t154_close_reported_cancel(%L,%L)','${F}',pg_temp.ev()),'cancel operation mismatch');
  perform pg_temp.assert_true(pg_temp.snap()=s0,'unchanged');`);
+sc('an old customer cancel without a daily CANCEL finding is never probed or closed',`
+ perform pg_temp.assert_true(jsonb_array_length(public.t154_claim_unknown_cancels(1))=0,'not claimed');
+ s0:=pg_temp.snap();
+ perform pg_temp.expect_error(format('select public.t154_cancel_report_scope(%L)','${F}'),'T154 cancel report scope mismatch');
+ perform pg_temp.expect_error(format('select public.t154_close_reported_cancel(%L,%L)','${F}',pg_temp.ev()),'');
+ perform pg_temp.assert_true(pg_temp.snap()=s0,'unchanged');`,'customer_cancel','0','5829124',false);
 console.log('ALL PASS');

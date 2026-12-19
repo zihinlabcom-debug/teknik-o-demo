@@ -518,6 +518,14 @@
    "md5_statements": "956f01c7c7fb08c4f07f60555d896d9d",
    "file": "history/20261223220000_t154_customer_cancel_report_recovery.json",
    "repo_migration": "supabase/migrations/20261223220000_t154_customer_cancel_report_recovery.sql"
+  },
+  {
+   "version": "20261223230000",
+   "name": "t154_customer_cancel_needs_daily_finding",
+   "statements": 1,
+   "md5_statements": "e244c4dc04ba03ca6deccaa1a5418390",
+   "file": "history/20261223230000_t154_customer_cancel_needs_daily_finding.json",
+   "repo_migration": "supabase/migrations/20261223230000_t154_customer_cancel_needs_daily_finding.sql"
   }
  ]
 }
