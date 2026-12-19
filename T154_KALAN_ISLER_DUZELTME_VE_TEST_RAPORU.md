@@ -100,6 +100,58 @@
 - **Sağlayıcı çağrıları:** 1 imzalı salt-okunur `retrieve` ve rapor GET'leri. Yeni iptal POST'u 0; iptal operasyonu sayısı 1.
 - **Kalan:** `g8_free_cancellation_review` farkı açık kaldı; bu kurtarma yolu onu kapatmaz. Yönetici incelemesi gerekir.
 
+## 4a. 89c259ea açık kalan ücretsiz iptal incelemesi — DÜZELTİLDİ VE DOĞRULANDI (YEREL + TEST + gerçek zamanlayıcı + UI)
+
+**Başlangıç (TEST, 19.12 16:29 TSİ).**
+- Finalization `b137a0bf`: `customer_cancel`, `cancel`, tutar 0, `verified` (09:49:05 UTC).
+- Intent `15ed152b`: `voided`.
+- İptal işlemi `hp-cancel-5081388b…`: `report_verified`, imzasız. Bölüm 4'teki gibi CANCEL 5829124 / ödeme 39443497 ile eşleşiyor.
+- Yine de inceleme kaydı `4aa44a20` (`g8_free_cancellation_review`, 18.12 20:21) açıktı ve yönetici "TEST finans bildirimleri" listesinde kritik görünüyordu.
+
+**Kök neden.** Bu kaydı yalnız `g8_dispatch` açıyor: bütün dağıtım turları bitip otomatik ücretsiz iptal yapılamadığında. Kaydın tek amacı siparişin ücretsiz iptalle bitmesi. Ancak kodda bu kaydı kapatan hiçbir yol yoktu. Bölüm 4'teki iptal kurtarması yalnız `iyzico_cancel_unknown` ve `g13_provider_without_matching_local` kayıtlarını kapatıyor. Bağımsız bir yönetici kararı gerekmiyor.
+
+**Düzeltme.**
+- Migration `20261223260000_t154_close_fulfilled_free_cancel_review` ve rollback.
+- Yeni fonksiyon `t100_private.t154_close_fulfilled_free_cancel_reviews()`. Dakikalık `t154_test_watch` içinde `g8_dispatch`'ten hemen sonra çalışır.
+- Kaydı yalnız şu koşulların hepsi sağlanınca `resolved` yapar:
+  - aynı talep ve intent için tutarı 0 olan `verified` iptal finalization'ı var;
+  - iptal işlemi imzalı `succeeded` ya da `report_verified`;
+  - intent `voided`, tahsilat ve iade 0;
+  - başka canlı intent, belirsiz işlem veya canlı iş yok.
+- Kapanış nedeni, zamanı, finalization, iptal işlemi ve kanıt türü `detail` alanına yazılır. Kayıt silinmez; para hareketi, defter kaydı, sağlayıcı çağrısı veya bildirim üretilmez.
+
+**Yerel (ağsız replika, `supabase/tests/t154-kalan-free-cancel-review.mjs`): 8/8 + uygula/geri al/yeniden uygula GEÇTİ.**
+- Hedef kayıt bir kez kapandı; aynı siparişin başka bulgusu ve finalization'ı olmayan sipariş açık kaldı.
+- Tekrar çalıştırma hiçbir şey değiştirmedi.
+- İmzalı iptal de kanıt sayıldı.
+- Şu durumlarda kayıt açık kaldı: finalization `unknown`, iptal işlemi belirsiz, intent `voided` değil, canlı iş var.
+- Gerçek `t154_test_watch` kaydı kapattı.
+- Geri alma `t154_test_watch` tanımını eski md5'ine döndürdü. Sahip postgres; `service_role` ve `authenticated` çalıştıramıyor.
+
+**TEST.**
+- 16:30:36 uygulandı; geçmiş 67 kayıt, baş `20261223260000`, md5 `2b754300…` depo dosyasıyla aynı. `t151-db-alignment` 10/10.
+- Gerçek zamanlayıcı 16:31:02'de `4aa44a20`'yi kapattı:
+
+  ```
+  resolvedBy=t154_free_cancel_verified
+  finalizationId=b137a0bf…
+  cancelOperationId=hp-cancel-5081388b…
+  cancelEvidence=provider_report_dual_unsigned
+  ```
+
+- 16:32:04'te F06 izlemesi ve üç bildirim seviyesi (`review`, `finance`, `critical`) kendiliğinden kapandı.
+- Benzer ama finalization'ı olmayan `e6fe2b63` (sipariş `938c1aec`, intent `authorized`) açık kaldı.
+- Önce ve sonra sayımları aynı: hareket 143, defter 122, iyzico işlemi 174, pazaryeri işlemi 341, bildirim 167, bulgu 53. Siparişin iyzico işlemi 3 (yeni çağrı yok). Açık bulgu 29'dan 28'e indi.
+
+**UI.** Yönetici finans ekranında, yenilemeden sonra `4aa44a20` "TEST finans bildirimleri" listesinde görünmüyor; `e6fe2b63` kritik olarak görünmeye devam ediyor.
+
+**Commit ve Preview.**
+- `d9d01179`, normal push.
+- customer, technician ve admin Preview READY.
+- `teknik-o-demo` CANCELED ve `hizmetpey-t112-native` ERROR; ikisi hedef değil, önceki sürümlerdeki gibi.
+
+**Kalan.** `e6fe2b63` açık; o siparişte iptal yapılmamış ve provizyon hâlâ `authorized`. Bu düzeltmenin kapsamı dışında, ayrı inceleme gerektiriyor.
+
 ## 5. İade komisyonları — GELİŞTİRİLDİ VE DOĞRULANDI (YEREL + TEST + gerçek zamanlayıcı + SAĞLAYICI RAPORU, imzasız); kesin tutar DIŞ BAĞIMLILIK
 
 **Başlangıç ve kök neden.** `g8_fees.returned_rate8/returned_fixed8` 86 satırın hiçbirinde dolu değildi. `scripts/t154-refund-report.mjs` iade başına `iyziCommissionRateAmount` alanını okuyordu ama yalnız ekrana yazıyordu (`returnedRate8:null`). Günlük rapor kanıtında komisyon alanı yok. Uygulama bu veriyi hiçbir yere kaydetmiyordu.
