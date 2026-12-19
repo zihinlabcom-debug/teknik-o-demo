@@ -15,6 +15,8 @@ export async function requireRole(role:AccountRole){
 export function requireId(value:string){if(!uuid.test(value))throw new OperationError('invalid_id',400,'Geçersiz kayıt kimliği.');}
 export function failDb(error:DbError,context:string):never{
   const raw=error?.message??'';
+  // A pending cancellation fences the request; the offer can no longer be accepted.
+  if(/cancellation fence/i.test(raw))throw new OperationError('cancellation_pending',409,'Talep iptal ediliyor; bu teklif artık kabul edilemez.');
   if(/capacity reached/i.test(raw))throw new OperationError('capacity_reached',409,'Ustanın aktif iş kapasitesi dolu.');
   if(/closed for acceptance|already accepted|another quote|existing quote requires review|existing accepted price mismatch|existing request assessment mismatch/i.test(raw))
     throw new OperationError('conflict',409,'Kayıt artık kabul edilebilir durumda değil.');
