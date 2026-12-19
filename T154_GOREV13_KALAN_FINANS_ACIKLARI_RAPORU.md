@@ -156,7 +156,7 @@ Kullanıcı §15'teki kanıt modelini dar kapsamla onayladı. §5 ve §15'teki "
 | 4 | yok | **yok** | **yok** | — | `POST /api/finance/iyzico/authorize` → **409**; UI: "Ek ödeme için üç deneme hakkı kullanıldı. Ana hizmetiniz iptal edilmedi…" | yok |
 
 - Sağlayıcı çağrısı toplamı: 3 tahsilat + 3 imzalı sorgu = 6; rapor okumaları yalnız GET. 4. istekten sonra (10:53:39) operasyon 6, yetki 3, kanıt 3, finans işlemi 3 — yeni kayıt yok, son operasyon 10:51:22. Her denemenin konuşma kimliği farklı ve kendi rapor kaydıyla eşleşti. Üç kanıtın seviyesi `direct_failure_10051_report_unsigned`; `signature_verified=false` korunuyor. Para çekilmedi. Son durum: intent ve ek maliyet dosyası `authorization_failed`, ana hizmet iptal edilmedi, ana tahsilat değişmedi.
-- Aynı isteğin tekrarı: her deneme kendi yetki kaydını aldı; tekrarlanan istek yeni deneme açmadı (yerel testte ayrıca kanıtlı; Sandbox'ta ayrı çift tıklama denenmedi). Başarılı tahsilat sonrası yeni çekim engeli ve ek maliyet kabulü sonrası iptal engeli yerel DB testinde kanıtlı, bu siparişte Sandbox'ta denenmedi.
+- Aynı isteğin tekrarı: her deneme kendi yetki kaydını aldı; tekrarlanan istek yeni deneme açmadı (yerel testte ayrıca kanıtlı; Sandbox'ta ayrı çift tıklama denenmedi). Başarılı tahsilat sonrası yeni çekim engeli yerel DB testinde kanıtlı, bu siparişte Sandbox'ta denenmedi. Ek maliyet kabulü sonrası iptal engeline bu değişiklik dokunmadı; bu turda ayrıca test edilmedi.
 
 **Yeni bulgu (düzeltilmedi):** 3. retten sonra müşteri ekranı hâlâ "Aynı veya farklı bir kartla yeniden deneyebilirsiniz (toplam 3 deneme hakkı)" gösterdi; hak bittiği hâlde müşteriyi yeniden denemeye yönlendiriyor. Sunucu 4. denemeyi doğru reddettiği için finansal risk yok; yalnız mesaj yanıltıcı.
 
