@@ -129,3 +129,35 @@ Mevcut `open_service_distribution_round` ve `process_service_job_appointment_tim
 - **Resmî doküman** (https://docs.iyzico.com/ek-servisler/raporlama-servisi): `paymentStatus` 0=Failure, 1=Success, 2=INIT_THREEDS, 3=CALLBACK_THREEDS. Reddedilen kart ödemesinin raporda görüneceği ve günlük raporun başarısız ödemeleri içermediği **açıkça yazmıyor**; bu iki nokta gözleme dayanıyor.
 
 **Durum: ENGELLİ (kanıt modeli kararı bekliyor).** Kart reddi, iptal/iade için kullanılan "çift imzasız rapor" modeline benzer şekilde kesinleştirilebilir: detayda `paymentStatus=0` + tutar, para birimi ve konuşma kimliği eşleşmesi + günün bütün sayfalarında aynı konuşma kimliğiyle `PAYMENT` olmaması. Farkı şu: iptal ve iade kapanışı para hareketini sonlandırıyor; bu ise **yeni bir tahsilat denemesine izin veriyor**. Kanıt yanlışsa müşteriden ikinci kez çekim yapılabilir. Bu nedenle geliştirme yapılmadı; kullanıcı onayı isteniyor. `9514cdc8` kaydına dokunulmadı.
+
+## 16. Üç deneme hakkı — rapor kanıtlı 10051 reddi: düzeltme ve gerçek Sandbox doğrulaması (19.12.2026 03:15–10:54 TSİ)
+
+Kullanıcı §15'teki kanıt modelini dar kapsamla onayladı. §5 ve §15'teki "ÇALIŞTIRILMADI / ENGELLİ" durumları bu bölümle güncellenir. `9514cdc8` kaydına dokunulmadı.
+
+**Kesin ret koşulları (hepsi birlikte):** sunucunun o denemeye iyzico'dan doğrudan `status=failure`, `errorCode=10051` alması; imzalı `retrieve` sonucunun hâlâ belirsiz kalması; ödeme detay raporunda aynı konuşma kimliğiyle tek ödeme, `paymentStatus=0`, `phase=AUTH`, `price=paidPrice=tutar`, `TRY`, `NOT_REFUNDED`, boş iptal/iade; günlük raporun (UTC ve İstanbul günü) bütün sayfalarında aynı konuşma kimliği veya ödeme kimliğiyle hiçbir satır olmaması; sayfa bilgisinin tutarlı olması. Raporda kayıt bulunmaması tek başına kanıt sayılmaz. Zaman aşımı, yanıt kaybı ve diğer hata kodları sınıflandırmaya alınmadı; belirsiz kalır ve kilitlenir.
+
+**Geliştirme:**
+- `3dce5357` — `20261223200000_t154_direct_charge_report_decline.sql` + rollback + TEST history/manifest. Yeni durum `report_declined` (yalnız `direct_charge`, imzasız, `10051`, ödeme kimliği boş); kanıt tablosu `t100_private.t154_direct_charge_decline_evidence` (RLS açık, yetkiler kapalı); yalnız service_role çağırabilen `t154_close_reported_decline` tek işlemde kanıt + durum + 0 TL başarısız işlem + dosya durumu + olay yazar; aynı kanıtın tekrarı yeni kayıt üretmez, uyuşmazlık reddedilir. Mevcut dört fonksiyon (`guard_finance_intent_update`, `t143_authorize_additional_payment`, `pre_t145_claim`, `t154_g1_additional_attempts_exhausted`) `report_declined`'ı imzalı retle aynı şekilde sayar; deneme sayacı ve çift çekim korumaları değişmedi.
+- `21f618c6` — `iyzico-decline-report.ts` (yalnız GET rapor okuyucu), `iyzico-stage12-server.ts` (10051 doğrudan hatada tek bir salt okunur doğrulama; şüphede sonuç belirsiz kalır), repository/factory/store bağlantıları.
+
+**Yerel (Sandbox kanıtı değildir):** yeni DB entegrasyonu 36 kontrol; mevcut imzalı ret testi C06 25 kontrol; yeni birim testi 30/30; ilgili finans regresyonları 90/90; T151 hizalama 10/10; pazaryeri sepeti 23/23; customer/technician/admin/kök `tsc` temiz. Migration uygula → geri al → tekrar uygula özdeş. Tam `npm test` (değişiklik sürerken): 1692 test, 1671 geçti, 9 kaldı, 12 atlandı; 3 hata bu değişiklikten kaynaklıydı ve düzeltildi; kalan 6 hata `tests/t100-worker-route.test.mjs` içinde, `aae8d6a7` commit'inin eklediği `t154-daily-tick` importu test mock listesinde yok — bu işle ilgisiz, kapsam dışı, değiştirilmedi. Tam paket düzeltmelerden sonra yeniden çalıştırılmadı.
+
+**TEST ve dağıtım:** migration yalnız TEST'e uygulandı (61 kayıt; history sürümü `20261223200000` ile eşlendi, md5 eşleşiyor). Altı nesnenin TEST tanımı yerel replikayla birebir aynı. Customer, technician ve admin Preview'ları `21f618c6` için READY.
+
+**Gerçek uçtan uca TEST/Sandbox (yeni sipariş `dd857784-fde9-410f-aabd-33a2667e4e30`):**
+- PreAuth 1.983,75 TL imzalı başarılı (iyzico `39449366`, kullanıcı kartı); usta kabulü ve 13:00 randevu (usta oturumu, API); 200 TL ek maliyet usta UI'dan (`cc32d59b`), admin onayı ve müşteri kabulü UI'dan; ana tahsilat 10:47:04 imzalı. Ek ödeme intent'i `98cd051c-f511-4fd1-a0bb-3683d5409c45`.
+- Kart: iyzico resmi "yetersiz bakiye" test kartı; her denemeyi kullanıcı müşteri ekranından girdi.
+
+| Deneme | Yetki | Tahsilat çağrısı | İmzalı sorgu | Rapor ödemesi | Sonuç | Finans işlemi |
+|---|---|---|---|---|---|---|
+| 1 | `attempt_no=1` | 10:48:27, doğrudan `10051` | 10:48:30, imzasız `10051` | `39449403`, `paymentStatus=0`, 20000 minor, TRY | `report_declined` 10:48:31 | 0 TL `failed` `10051` |
+| 2 | `attempt_no=2` | 10:50:20, doğrudan `10051` | 10:50:23, imzasız `10051` | `39449412`, `paymentStatus=0`, 20000 minor, TRY | `report_declined` 10:50:24 | 0 TL `failed` `10051` |
+| 3 | `attempt_no=3` | 10:51:19, doğrudan `10051` | 10:51:22, imzasız `10051` | `39449413`, `paymentStatus=0`, 20000 minor, TRY | `report_declined` 10:51:25 + `direct_payment_attempts_exhausted` | 0 TL `failed` `10051` |
+| 4 | yok | **yok** | **yok** | — | `POST /api/finance/iyzico/authorize` → **409**; UI: "Ek ödeme için üç deneme hakkı kullanıldı. Ana hizmetiniz iptal edilmedi…" | yok |
+
+- Sağlayıcı çağrısı toplamı: 3 tahsilat + 3 imzalı sorgu = 6; rapor okumaları yalnız GET. 4. istekten sonra (10:53:39) operasyon 6, yetki 3, kanıt 3, finans işlemi 3 — yeni kayıt yok, son operasyon 10:51:22. Her denemenin konuşma kimliği farklı ve kendi rapor kaydıyla eşleşti. Üç kanıtın seviyesi `direct_failure_10051_report_unsigned`; `signature_verified=false` korunuyor. Para çekilmedi. Son durum: intent ve ek maliyet dosyası `authorization_failed`, ana hizmet iptal edilmedi, ana tahsilat değişmedi.
+- Aynı isteğin tekrarı: her deneme kendi yetki kaydını aldı; tekrarlanan istek yeni deneme açmadı (yerel testte ayrıca kanıtlı; Sandbox'ta ayrı çift tıklama denenmedi). Başarılı tahsilat sonrası yeni çekim engeli ve ek maliyet kabulü sonrası iptal engeli yerel DB testinde kanıtlı, bu siparişte Sandbox'ta denenmedi.
+
+**Yeni bulgu (düzeltilmedi):** 3. retten sonra müşteri ekranı hâlâ "Aynı veya farklı bir kartla yeniden deneyebilirsiniz (toplam 3 deneme hakkı)" gösterdi; hak bittiği hâlde müşteriyi yeniden denemeye yönlendiriyor. Sunucu 4. denemeyi doğru reddettiği için finansal risk yok; yalnız mesaj yanıltıcı.
+
+**Durum: GELİŞTİRİLDİ VE DOĞRULANDI (YEREL + TEST + SANDBOX; rapor kanıtı imzasız).** Ek maliyeti ödenmeyen dosyanın sonraki yönetici süreci bu testin kapsamı dışında kaldı.
