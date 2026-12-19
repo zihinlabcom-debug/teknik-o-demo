@@ -28,11 +28,11 @@ export default async function CustomerRequestDetail({params}:{params:Promise<{id
   // G13 §5: the database itself records attempts_exhausted at the third settled decline (signed decline or
   // report-verified 10051; t154_g1_additional_attempts_exhausted). Then the customer is told the attempts are used
   // instead of being invited to try again (the server refuses a 4th anyway).
-  const extraCostIds=(extras.data??[]).map(x=>x.additional_cost_id).filter(Boolean);
-  const exhausted=extraCostIds.length?await db.from('operational_events').select('entity_id').eq('service_request_id',id)
-    .eq('event_type','additional_cost.direct_payment_attempts_exhausted').in('entity_id',extraCostIds):null;
-  if(exhausted?.error)throw Error('Ek ödeme denemeleri doğrulanamadı.');
-  const attemptsExhausted=(costId:string|null)=>!!costId&&(exhausted?.data??[]).some(e=>e.entity_id===costId);
+  const exhausted=await db.from('operational_events').select('entity_id').eq('service_request_id',id)
+    .eq('event_type','additional_cost.direct_payment_attempts_exhausted');
+  if(exhausted.error)throw Error('Ek ödeme denemeleri doğrulanamadı.');
+  const exhaustedCostIds=(exhausted.data??[]).map(e=>e.entity_id).filter((v):v is string=>typeof v==='string');
+  const attemptsExhausted=(costId:string|null)=>!!costId&&exhaustedCostIds.includes(costId);
   const live=prices.data?await db.from('t100_completion_reports').select('job_id').eq('service_request_id',id).eq('report_version',prices.data.report_version).is('voided_at',null).maybeSingle():null;
   if(live?.error)throw Error('Tamamlanma bilgisi doğrulanamadı.');
   const accepted=d.quotes.find(q=>q.status==='accepted');
@@ -56,6 +56,6 @@ export default async function CustomerRequestDetail({params}:{params:Promise<{id
     <PanelCard title="Durum zaman çizelgesi">{d.events.length?d.events.map(e=><p key={e.id} className="text-sm">{new Date(e.occurred_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})} · {e.event_type}</p>):<EmptyPanelState>Henüz olay kaydı yok.</EmptyPanelState>}</PanelCard>
     {prices.data&&live?.data&&<aside className="rounded-xl bg-emerald-50 p-4"><strong>Nihai hizmet bedeli {prices.data.final_amount} TL</strong><p>{prices.data.reason}</p><p>Ayrı fiyat onayı gerekmez. Hizmetle ilgili sorun bildirebilirsiniz.</p></aside>}
     {decisions.data?.map(r=><aside key={r.id}>{r.amount_minor===0?'İade talebiniz reddedildi':['booked','allocation_review'].includes(r.state)?'İadeniz doğrulandı':'İadeniz onaylandı, ödeme kuruluşunun doğrulaması bekleniyor'} · {r.amount_minor/100} TL · Net ödeme {r.customer_net_minor/100} TL</aside>)}
-    <T100ServiceActions key={JSON.stringify(lifecycle)} role="customer" requestId={id} initialState={lifecycle}/>
+    <T100ServiceActions key={JSON.stringify(lifecycle)} role="customer" requestId={id} initialState={lifecycle} exhaustedCostIds={exhaustedCostIds}/>
   </div></>;
 }

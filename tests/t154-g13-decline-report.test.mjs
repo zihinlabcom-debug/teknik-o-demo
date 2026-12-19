@@ -177,6 +177,12 @@ test('R-15 the customer form closes after the third settled decline with the ser
   assert.match(page, /eq\('event_type','additional_cost\.direct_payment_attempts_exhausted'\)/);
   assert.match(page, /attemptsExhausted=\{attemptsExhausted\(x\.additional_cost_id\)\}/);
   assert.doesNotMatch(page, /from\('finance_iyzico_operations'\)/);
+  // The second form on the page (service actions → funding panel) receives the same marker.
+  const funding = await readFile(new URL('../src/components/t103-funding-actions.tsx', import.meta.url), 'utf8');
+  const actions = await readFile(new URL('../src/components/t100-service-actions.tsx', import.meta.url), 'utf8');
+  assert.match(page, /exhaustedCostIds=\{exhaustedCostIds\}/);
+  assert.match(actions, /exhaustedCostIds=\{exhaustedCostIds\}/);
+  assert.match(funding, /attemptsExhausted=\{part\.costId!==null&&exhaustedCostIds\.includes\(part\.costId\)\}/);
   assert.match(component, /setPhase\(p=>p==='ready'\|\|p==='declined'\?'exhausted':p\)/);
   // The exhausted phase hides the card form and the submit button.
   assert.match(component, /phase!=='exhausted'&&<div className="mt-3 grid grid-cols-2 gap-2">/);

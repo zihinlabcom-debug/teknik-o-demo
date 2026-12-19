@@ -5,7 +5,7 @@ import type {T100State} from '../lib/t100-contract';
 const money=(n:number)=>new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY'}).format(n/100);
 const when=(value:string)=>new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'}).format(new Date(value));
 const button='min-h-11 rounded-xl bg-[#C86B32] px-4 py-3 text-sm font-bold text-white disabled:opacity-50';
-export function T100ServiceActions({role,requestId,jobId,initialState}:{role:'customer'|'technician'|'admin';requestId:string;jobId?:string;initialState:T100State}){
+export function T100ServiceActions({role,requestId,jobId,initialState,exhaustedCostIds}:{role:'customer'|'technician'|'admin';requestId:string;jobId?:string;initialState:T100State;exhaustedCostIds?:string[]}){
  const router=useRouter();const [state,setState]=useState(initialState);const [confirming,setConfirming]=useState(false);
  const [reason,setReason]=useState('');const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');
  const endpoint=role==='customer'?'/api/t100/requests/'+requestId:'/api/t100/jobs/'+jobId;
@@ -49,7 +49,7 @@ export function T100ServiceActions({role,requestId,jobId,initialState}:{role:'cu
   </div>}
   {state.review&&<div className="text-sm"><p>İptal/inceleme başvurusu: {state.review.status==='open'?'İnceleniyor':'Karar verildi'}. Hizmet durumu ve finans sonucu ayrı izlenir.</p>{role==='customer'&&state.review.status==='open'&&!state.review.complaintId&&<a className="mt-2 inline-block font-bold underline" href={'/musteri/sikayetler?requestId='+encodeURIComponent(requestId)}>Mevcut şikâyet başvurusunu tamamla</a>}</div>}
   {state.complaint&&<p className="text-sm">Şikâyet başvurusu: {state.complaint.status==='resolved'?'Sonuçlandı':'İnceleniyor'}. Bu durum finansal sonuçtan ayrıdır.</p>}
-  {state.funding&&<T103FundingActions funding={state.funding}requestId={requestId}jobId={jobId??state.jobId}role={role}reviewOpen={state.operationalHold===true||state.review?.status==='open'}finalizing={Boolean(state.finalization)}/>}
+  {state.funding&&<T103FundingActions funding={state.funding}requestId={requestId}jobId={jobId??state.jobId}role={role}reviewOpen={state.operationalHold===true||state.review?.status==='open'}finalizing={Boolean(state.finalization)}exhaustedCostIds={exhaustedCostIds}/>}
   {state.preparation&&<p role="status" className="rounded-xl bg-amber-50 p-4 text-sm">Finansal sonuçlandırma başlatılmadı. {state.preparation.code==='price_authorization_mismatch'?'Onaylanan fiyat ve provizyon uyuşmuyor; inceleme gerekiyor.':'Sonuçlandırma hazırlığı kontrol bekliyor.'}</p>}
   {state.finalization&&<div role="status" className="rounded-xl bg-[#F5F7FA] p-4 text-sm leading-6"><p className="font-bold">Finans durumu</p><p>{state.finalization.action==='refund'?'Tam iade / provizyon kapatma':state.finalization.action==='cancel'?'İptal finans işlemi':'Hizmet ödeme sonuçlandırması'}</p>
    <p>{state.finalization.state==='verified'?'Finansal sonuç doğrulandı.':state.finalization.state==='blocked'?'Tahsilat kaydı mevcut; kalan provizyonun durumu doğrulanmadan iptal tamamlanmış sayılmaz.':state.finalization.state==='unknown'?'Sağlayıcı sonucu belirsiz; işlem inceleme bekliyor. Tekrar ödeme başlatmayın.':state.finalization.state==='failed'?'Finansal işlem başarısız; başarılı tahsilat veya iade gerçekleşmiş sayılmaz.':'Finansal sonuç bekleniyor.'}</p></div>}
